@@ -116,7 +116,7 @@
           @if (timelineControlsExpanded()) {
             <div class="text-secondary border-bottom bg-white px-3 py-2">
               <app-gtfs-rt-comparison [reports]="monthlyActivityReports()" [day]="metadata()!.feedDay"
-                [time]="nowTime()" [agencyId]="agencyFilter()" [realtime]="activeRealtimeMessages()"
+                [time]="nowTime()" [comparisonHour]="comparisonHour()" [agencyId]="agencyFilter()" [realtime]="activeRealtimeMessages()"
                 [scheduled]="activeStaticTrips()" />
             </div>
           }

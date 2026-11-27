@@ -20,6 +20,11 @@ interface ActivityTooltip {
   readonly below: boolean;
 }
 
+interface EarlierHour {
+  readonly day: string;
+  readonly hour: number;
+}
+
 @Component({
   selector: 'app-gtfs-rt-comparison',
   imports: [DatePipe, DecimalPipe],
@@ -31,6 +36,7 @@ export class GtfsRtComparisonComponent {
   readonly reports = input.required<ReadonlyMap<string, GtfsRtStaticMonthlyReportDto>>();
   readonly day = input.required<string>();
   readonly time = input.required<string>();
+  readonly comparisonHour = input.required<number>();
   readonly agencyId = input.required<string>();
   readonly realtime = input<number>();
   readonly scheduled = input<number>();
@@ -41,12 +47,21 @@ export class GtfsRtComparisonComponent {
   private readonly percentFormat = new Intl.NumberFormat(this.locale, { style: 'percent', maximumFractionDigits: 1 });
   protected readonly tooltip = signal<ActivityTooltip | undefined>(undefined);
   protected readonly showAllHours = signal(false);
+  protected readonly compareSameHour = signal(false);
+  protected readonly comparisonHourLabel = computed(() => {
+    const hour = String(this.comparisonHour()).padStart(2, '0');
+    return `${hour}:00`;
+  });
 
   private readonly reportedPoints = computed(() => {
     const agencyId = this.agencyId();
     const showAllHours = this.showAllHours();
+    let comparison: EarlierHour | undefined = undefined;
+    if (this.compareSameHour()) {
+      comparison = { day: this.day(), hour: this.comparisonHour() };
+    }
     const months = Array.from(this.reports().entries()).sort(([left], [right]) => left.localeCompare(right));
-    const points = months.flatMap(([month, report]) => reportMonthPoints(month, report, agencyId, showAllHours));
+    const points = months.flatMap(([month, report]) => reportMonthPoints(month, report, agencyId, showAllHours, comparison));
     return points;
   });
 
@@ -268,7 +283,7 @@ export class GtfsRtComparisonComponent {
 }
 
 function reportMonthPoints(
-  month: string, report: GtfsRtStaticMonthlyReportDto, agencyId: string, showAllHours: boolean
+  month: string, report: GtfsRtStaticMonthlyReportDto, agencyId: string, showAllHours: boolean, comparison?: EarlierHour
 ): ActivityPoint[] {
   const points: ActivityPoint[] = [];
   const reportDays = report.report_days;
@@ -276,10 +291,19 @@ function reportMonthPoints(
     return points;
   }
 
-  const firstHour = showAllHours ? 0 : 6;
-  const endHour = showAllHours ? 23 : 20;
+  let firstHour = showAllHours ? 0 : 6;
+  let endHour = showAllHours ? 23 : 20;
+  if (comparison !== undefined) {
+    firstHour = comparison.hour;
+    endHour = comparison.hour;
+  }
   for (const dayKey of Object.keys(reportDays).sort()) {
     const day = `${month}-${dayKey}`;
+    if (comparison !== undefined) {
+      if (day >= comparison.day) {
+        continue;
+      }
+    }
     const date = new Date(`${day}T00:00:00Z`);
     if ([0, 6].includes(date.getUTCDay())) {
       continue;
@@ -300,8 +324,14 @@ function reportMonthPoints(
     for (let hour = firstHour; hour <= lastHour; hour++) {
       const hourLabel = String(hour).padStart(2, '0');
       const snapshotKey = `${hourLabel}00`;
+      const snapshot = snapshots[snapshotKey];
+      if (comparison !== undefined) {
+        if (snapshot === undefined) {
+          continue;
+        }
+      }
       const realtimeByAgency = realtimeSnapshots?.[snapshotKey];
-      let realtime = snapshots[snapshotKey]?.total_active_rows_no;
+      let realtime = snapshot?.total_active_rows_no;
       if (agencyId !== '') {
         realtime = countTrips(realtimeByAgency, agencyId);
       } else if (realtime === undefined) {

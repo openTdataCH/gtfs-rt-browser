@@ -70,11 +70,13 @@
 .activity-day-tick { border-inline-start: 1px solid #c1cfde; }
 .activity-hour-tick { border-inline-start: 1px solid #e3e9ee; }
 .activity-day-gap + .activity-day-tick { border-inline-start: 0; }
-.activity-hour {
+.activity-hour, .activity-vertical-date {
   display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg);
-  color: #526477; font-size: .72rem; font-weight: 500; line-height: 1;
+  font-size: .72rem; line-height: 1;
 }
-.activity-now .activity-hour { color: #542580; font-weight: 700; }
+.activity-hour { color: #526477; font-weight: 500; }
+.activity-vertical-date { color: #343a40; font-weight: 700; }
+.activity-now :is(.activity-hour, .activity-vertical-date) { color: #542580; font-weight: 700; }
 .activity-date-row :is(th, td) { padding-block: .25rem; border-block-start: 1px solid #e2e8f0; }
 .activity-date { display: flex; justify-content: center; color: #343a40; font-weight: 700; }
 .activity-tooltip {

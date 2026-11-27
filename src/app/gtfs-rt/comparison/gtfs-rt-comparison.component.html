@@ -1,5 +1,6 @@
 @let data = chart();
 @let snapshots = data.snapshots;
+@let sameHour = compareSameHour();
 
 <figure class="activity" aria-label="Active messages and trips by hour">
   <figcaption class="activity-legend">
@@ -9,8 +10,13 @@
       aria-label="Reset chart scroll to the selected measurement" (click)="scrollToSelectedMeasurement()">Reset</button>
     <label class="d-inline-flex align-items-center gap-2" title="Show all hours. Otherwise show 06:00–20:00.">
       <input #allHours type="checkbox" class="form-check-input mt-0" aria-label="Show all hours (0–24)"
-        [checked]="showAllHours()" (change)="showAllHours.set(allHours.checked)">
+        [checked]="showAllHours()" [disabled]="sameHour" (change)="showAllHours.set(allHours.checked)">
       <span>0–24</span>
+    </label>
+    <label class="d-inline-flex align-items-center gap-2" title="Compare earlier days at this hour">
+      <input #hourOnly type="checkbox" class="form-check-input mt-0" [attr.aria-label]="'Compare earlier days at ' + comparisonHourLabel()"
+        [checked]="sameHour" (change)="compareSameHour.set(hourOnly.checked)">
+      <span>{{ comparisonHourLabel() }}</span>
     </label>
   </figcaption>
   <div #activityScroll class="activity-scroll" tabindex="0" role="region" aria-label="Hourly activity, scroll horizontally">
@@ -55,7 +61,7 @@
           <td class="activity-edge-space" aria-hidden="true"></td>
         </tr>
         <tr class="activity-time-row">
-          <th class="activity-heading" scope="row">Time</th>
+          <th class="activity-heading" scope="row">{{ sameHour ? 'Date' : 'Time' }}</th>
           <td aria-hidden="true"></td>
           <td class="activity-edge-space" aria-hidden="true"></td>
           @for (stack of snapshots; track stack.point.day + stack.point.time) {
@@ -64,27 +70,31 @@
             }
             <th scope="col" [class.activity-now]="stack.point.isNow" [class.activity-day-tick]="stack.startsDay"
               [class.activity-hour-tick]="stack.point.showHourLabel">
-              @if (stack.point.showHourLabel) {
+              @if (sameHour) {
+                <span class="activity-vertical-date">{{ stack.point.day + 'T00:00:00Z' | date:'d MMM':'UTC':'en-US' }}</span>
+              } @else if (stack.point.showHourLabel) {
                 <span class="activity-hour">{{ stack.point.time }}</span>
               }
             </th>
           }
           <td class="activity-edge-space" aria-hidden="true"></td>
         </tr>
-        <tr class="activity-date-row">
-          <th class="activity-heading" scope="row">Date</th>
-          <td aria-hidden="true"></td>
-          <td class="activity-edge-space" aria-hidden="true"></td>
-          @for (day of data.days; track day.day) {
-            @if (day.gapBefore) {
-              <td class="activity-day-gap" aria-hidden="true"></td>
+        @if (!sameHour) {
+          <tr class="activity-date-row">
+            <th class="activity-heading" scope="row">Date</th>
+            <td aria-hidden="true"></td>
+            <td class="activity-edge-space" aria-hidden="true"></td>
+            @for (day of data.days; track day.day) {
+              @if (day.gapBefore) {
+                <td class="activity-day-gap" aria-hidden="true"></td>
+              }
+              <td class="activity-date-cell activity-day-tick" [attr.colspan]="day.snapshotCount">
+                <span class="activity-date">{{ day.day + 'T00:00:00Z' | date:'d MMM':'UTC':'en-US' }}</span>
+              </td>
             }
-            <td class="activity-date-cell activity-day-tick" [attr.colspan]="day.snapshotCount">
-              <span class="activity-date">{{ day.day + 'T00:00:00Z' | date:'d MMM':'UTC':'en-US' }}</span>
-            </td>
-          }
-          <td class="activity-edge-space" aria-hidden="true"></td>
-        </tr>
+            <td class="activity-edge-space" aria-hidden="true"></td>
+          </tr>
+        }
       </thead>
     </table>
   </div>

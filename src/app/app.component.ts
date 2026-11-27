@@ -104,6 +104,13 @@ export class AppComponent {
   private readonly stopTimesScroll = viewChild<ElementRef<HTMLDivElement>>('stopTimesScroll');
   private readonly initialQuery = new URLSearchParams(window.location.search);
   private readonly query = signal(window.location.search);
+  private readonly timeOverride = computed(() => {
+    const time = new URLSearchParams(this.query()).get('time');
+    if (time === null) {
+      return undefined;
+    }
+    return normalizeNowTime(time);
+  });
   private readonly feedSource = feedSourceFromQuery(window.location.search);
   private pendingAgency = this.initialQuery.get('agency')?.trim() || undefined;
   private feedSubscription?: Subscription;
@@ -131,6 +138,14 @@ export class AppComponent {
     return now === undefined ? undefined : Math.round((now.getTime() - this.browserNow()) / 60_000);
   });
   protected readonly nowTime = signal(this.readNowTime(this.browserNow()));
+  protected readonly comparisonHour = computed(() => {
+    const hour = Number(this.nowTime().slice(0, 2));
+    if (this.timeOverride() !== undefined) {
+      return hour;
+    }
+    const previousHour = (hour + 23) % 24;
+    return previousHour;
+  });
   protected readonly nowTimeDraft = signal(this.nowTime());
   protected readonly nowTimeInvalid = signal(false);
   protected readonly nowDayMinute = computed(() => {
@@ -802,13 +817,9 @@ export class AppComponent {
     this.syncNowTimeFromUrl();
   }
   private readNowTime(timestamp: number): string {
-    const params = new URLSearchParams(this.query());
-    const time = params.get('time');
-    if (time !== null) {
-      const value = normalizeNowTime(time);
-      if (value !== undefined) {
-        return value;
-      }
+    const time = this.timeOverride();
+    if (time !== undefined) {
+      return time;
     }
     return localTimeLabel(timestamp);
   }
