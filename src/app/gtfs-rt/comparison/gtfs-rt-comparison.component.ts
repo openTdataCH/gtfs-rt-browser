@@ -113,7 +113,11 @@ export class GtfsRtComparisonComponent {
 
       const realtimeLabel = this.countLabel(point.realtime);
       const scheduledLabel = this.countLabel(point.scheduled);
-      const description = `${point.day} ${point.time}\nActive GTFS-RT messages: ${realtimeLabel}\nActive GTFS-S trips: ${scheduledLabel}\nCoverage: ${coverage}`;
+      let heading = `${point.day} ${point.time}`;
+      if (point.isNow) {
+        heading = `Selected · ${heading}`;
+      }
+      const description = `${heading}\nActive GTFS-RT messages: ${realtimeLabel}\nActive GTFS-S trips: ${scheduledLabel}\nCoverage: ${coverage}`;
       return { point, realtimeHeight, scheduledHeight, description };
     });
   });

@@ -45,8 +45,15 @@
   background-repeat: no-repeat;
 }
 .activity-now {
-  background-color: #e9f2ff; box-shadow: -1px 0 #c7d8ec;
+  --selected-outline: #7040aa;
+  position: relative; background-color: #f3eafb;
 }
+.activity-now::after {
+  position: absolute; inset: 0; z-index: 1; content: '';
+  border-inline: 1px solid var(--selected-outline); pointer-events: none;
+}
+.activity-plot-row .activity-now::after { border-block-start: 2px solid var(--selected-outline); }
+.activity-date-row .activity-now::after { border-block-end: 2px solid var(--selected-outline); }
 .activity-bars { display: flex; justify-content: center; height: var(--plot-height); }
 .activity-bars:hover { background-color: #dbe9fa66; }
 .activity-bars:focus-visible { outline: 2px solid #2468a4; outline-offset: -2px; }
@@ -59,6 +66,7 @@
 .activity-date, .activity-hour { display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg); font-size: .72rem; line-height: 1; }
 .activity-date { color: #343a40; }
 .activity-hour { color: #526477; font-weight: 500; }
+.activity-now :is(.activity-date, .activity-hour) { color: #542580; font-weight: 700; }
 .activity-tooltip {
   position: fixed; z-index: 10; transform: translateY(-100%); pointer-events: none;
   padding: .5rem .65rem; border-radius: .375rem; color: #fff; background: #263747;
