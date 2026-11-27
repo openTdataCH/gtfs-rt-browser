@@ -1,0 +1,38 @@
+<figure class="activity" aria-label="Active messages and trips by day">
+  <figcaption class="activity-legend">
+    <span><span class="activity-swatch realtime" aria-hidden="true"></span> Active GTFS-RT messages</span>
+    <span><span class="activity-swatch scheduled" aria-hidden="true"></span> Active GTFS-S trips</span>
+  </figcaption>
+  <div class="activity-plot">
+    <div class="activity-scale" aria-hidden="true">
+      <span>{{ axisMaximum() | number }}</span>
+      <span>{{ axisMaximum() / 2 | number }}</span>
+      <span>0</span>
+    </div>
+    <div #activityScroll class="activity-scroll" tabindex="0" role="region" aria-label="Daily activity, scroll horizontally">
+      <div class="activity-track">
+        @for (point of points(); track point.day + point.time) {
+          @let description = pointDescription(point);
+          <div class="activity-column" [class.activity-column-now]="point.isNow">
+            <div class="activity-bars" role="img" [attr.aria-label]="description" [title]="description">
+              @if (point.realtime !== undefined) {
+                <span class="activity-bar realtime" [style.height.%]="point.realtime / axisMaximum() * 100"></span>
+              } @else {
+                <span class="activity-missing" aria-hidden="true">–</span>
+              }
+              @if (point.scheduled !== undefined) {
+                <span class="activity-bar scheduled" [style.height.%]="point.scheduled / axisMaximum() * 100"></span>
+              } @else {
+                <span class="activity-missing" aria-hidden="true">–</span>
+              }
+            </div>
+            <div class="activity-label">
+              <strong>{{ point.day + 'T00:00:00Z' | date:'d MMM':'UTC':'en-US' }}</strong>
+              <span>@if (point.isNow) { Now · }{{ point.time }}</span>
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+  </div>
+</figure>

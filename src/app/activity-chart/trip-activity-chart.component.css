@@ -1,0 +1,26 @@
+:host { display: block; min-width: 0; }
+.activity { --plot-height: 3.75rem; margin: 0; }
+.activity-legend { display: flex; flex-wrap: wrap; gap: .15rem .85rem; margin: 0 var(--activity-legend-end, 0) .4rem 0; font-size: .75rem; }
+.activity-legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+.activity-swatch { width: .65rem; height: .65rem; border-radius: .12rem; }
+.realtime { background: #2468a4; }
+.scheduled { background: #8395ab; }
+.activity-plot { display: flex; }
+.activity-scale {
+  display: flex; flex: 0 0 auto; flex-direction: column; justify-content: space-between;
+  height: var(--plot-height); padding-right: .45rem; text-align: right; font-size: .7rem; line-height: 1;
+}
+.activity-scroll { flex: 1 1 0; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+.activity-track { position: relative; display: flex; justify-content: flex-end; width: max-content; min-width: 100%; }
+.activity-track::before {
+  position: absolute; inset: 0 0 auto; height: var(--plot-height); content: '';
+  border-top: 1px solid #e9ecef; border-bottom: 1px solid #ced4da;
+  background: linear-gradient(#e9ecef, #e9ecef) center / 100% 1px no-repeat;
+}
+.activity-column { position: relative; flex: 0 0 3.5rem; text-align: center; }
+.activity-column-now { flex-basis: 5rem; background: #e9f2ff80; }
+.activity-bars { display: flex; align-items: flex-end; justify-content: center; gap: .2rem; height: var(--plot-height); }
+.activity-bar { width: .8rem; min-height: 1px; border-radius: .12rem .12rem 0 0; }
+.activity-missing { width: .8rem; color: #6c757d; line-height: 1; }
+.activity-label { display: flex; flex-direction: column; padding: .2rem 0; white-space: nowrap; font-size: .72rem; line-height: 1.25; }
+.activity-label strong { color: #343a40; }
