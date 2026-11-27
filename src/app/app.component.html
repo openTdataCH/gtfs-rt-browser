@@ -43,9 +43,9 @@
       }
     </div>
     @if (parseState().status === 'loading') {
-      <span class="small"><span class="spinner-border spinner-border-sm me-2"></span>{{ parseState().processed | number }} processed</span>
+      <span class="small"><span class="spinner-border spinner-border-sm me-2"></span>{{ parseState().processed | number }} messages processed</span>
     } @else if (parseState().status === 'complete') {
-      <span class="small">{{ parseState().count | number }} parsed in {{ parseState().elapsedMs / 1000 | number:'1.1-1' }}s</span>
+      <span class="small">{{ parseState().count | number }} messages parsed in {{ parseState().elapsedMs / 1000 | number:'1.1-1' }}s</span>
     }
     <button type="button" class="btn btn-light btn-sm" [disabled]="parseState().status === 'loading'" (click)="parseFeed()">Reload</button>
   </header>
