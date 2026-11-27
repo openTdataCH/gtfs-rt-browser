@@ -49,6 +49,10 @@ import { estimateTripPosition, parseTripPolyline, type TripPositionUpdate } from
           </svg>
           <span>Background Map</span>
         </label>
+        @if (externalMapUrl(); as url) {
+          <a class="d-block mt-2" [href]="url" target="_blank" rel="noopener noreferrer"
+            title="Approximate position interpolated between stops">TrafimageMap ↗</a>
+        }
       </div>
       @if (graphError()) {
         <div class="graph-status small" role="status">The shapes graph could not be loaded.</div>
@@ -101,6 +105,7 @@ export class MapComponent {
   readonly agencyCode = input<string>();
   readonly agencyId = input<string>();
   readonly tripFocusRequest = input(0);
+  readonly externalMapUrl = input<string>();
   readonly resultShapesStatus = input<'loading' | 'ready' | 'error'>('loading');
   readonly resultShapesError = input<string>();
   protected readonly state = signal<'loading' | 'ready' | 'error'>('loading');
@@ -125,7 +130,7 @@ export class MapComponent {
   private agencyOverviewActive = false;
   private cameraAgencyId?: string;
   private focusedTripId?: string;
-  private lastTripFocusRequest?: number;
+  private lastTripFocusRequest = 0;
   private cancelAgencyFit?: () => void;
 
   constructor() {
@@ -146,10 +151,6 @@ export class MapComponent {
     });
     effect(() => {
       const request = this.tripFocusRequest();
-      if (this.lastTripFocusRequest === undefined) {
-        this.lastTripFocusRequest = request;
-        return;
-      }
       if (request === this.lastTripFocusRequest) return;
       this.lastTripFocusRequest = request;
       this.focusedTripId = this.tripId();

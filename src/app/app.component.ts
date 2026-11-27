@@ -1,5 +1,5 @@
 import { CdkVirtualScrollViewport, ScrollingModule } from '@angular/cdk/scrolling';
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe, Location } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription } from 'rxjs';
@@ -20,6 +20,8 @@ const TIMELINE_CELL_WIDTH = 100;
 const TIMELINE_LEAD_MINUTES = 60;
 const TIMELINE_START_MINUTES = 3 * 60;
 const TIMELINE_END_MINUTES = 27 * 60;
+
+type TripView = 'timeline' | 'map' | 'errors';
 
 interface ParseState {
   readonly status: 'idle' | 'loading' | 'complete' | 'error';
@@ -88,6 +90,7 @@ interface ServiceCalendarMonth {
 export class AppComponent {
   private readonly stream = inject(GtfsRtStreamService);
   private readonly gtfsStatic = inject(GtfsStaticService);
+  private readonly location = inject(Location);
   private readonly destroyRef = inject(DestroyRef);
   private readonly browserNow = signal(Date.now());
   private readonly timelineScroll = viewChild<ElementRef<HTMLDivElement>>('timelineScroll');
@@ -95,6 +98,7 @@ export class AppComponent {
   private readonly serviceCalendarScroll = viewChild<ElementRef<HTMLDivElement>>('serviceCalendarScroll');
   private readonly stopTimesScroll = viewChild<ElementRef<HTMLDivElement>>('stopTimesScroll');
   private readonly initialQuery = new URLSearchParams(window.location.search);
+  private readonly query = signal(window.location.search);
   private readonly feedSource = feedSourceFromQuery(window.location.search);
   private pendingAgency = this.initialQuery.get('agency')?.trim() || undefined;
   private feedSubscription?: Subscription;
@@ -159,7 +163,9 @@ export class AppComponent {
   protected readonly expandedRouteShortNames = signal<ReadonlySet<string>>(new Set());
   protected readonly filtersExpanded = signal(false);
   protected readonly timelineControlsExpanded = signal(window.matchMedia('(min-width: 768px)').matches);
-  protected readonly activeView = signal<'timeline' | 'errors'>('timeline');
+  protected readonly activeView = signal<TripView>(this.viewFromLocation());
+  protected readonly timelineHref = computed(() => this.location.prepareExternalUrl('/' + this.query()));
+  protected readonly mapHref = computed(() => this.location.prepareExternalUrl('/map' + this.query()));
 
   protected readonly timelineItems = computed(() => {
     const realtime = this.items();
@@ -244,7 +250,7 @@ export class AppComponent {
     item.dto.timeline === undefined || item.dto.timelineError !== undefined
     || item.dto.goRealtimeStatus === 'not-listed'));
   protected readonly viewItems = computed(() =>
-    this.activeView() === 'timeline' ? this.timelineItems() : this.errorItems());
+    this.activeView() === 'errors' ? this.errorItems() : this.timelineItems());
   protected readonly canGroupByRouteShortName = computed(() => {
     const agency = this.agencyFilter();
     return this.timelineStatus() === 'ready' && Boolean(agency) && this.timelineItems().some((item) =>
@@ -540,6 +546,8 @@ export class AppComponent {
     }, 1_000);
     this.destroyRef.onDestroy(() => window.clearInterval(clock));
     this.destroyRef.onDestroy(() => window.clearTimeout(this.filterResetTimer));
+    const navigation = this.location.subscribe(() => this.restoreView());
+    this.destroyRef.onDestroy(() => navigation.unsubscribe());
     effect(() => {
       const item = this.selected();
       const gtfsDay = this.metadata()?.feedVersion;
@@ -662,24 +670,65 @@ export class AppComponent {
   protected select(item: TripUpdate): void {
     window.clearTimeout(this.filterResetTimer);
     this.selectedId.set(item.id);
-    this.mapTripFocusRequest.update(value => value + 1);
+    if (this.activeView() === 'map') this.mapTripFocusRequest.update(value => value + 1);
   }
-  protected selectView(view: 'timeline' | 'errors'): void {
-    window.clearTimeout(this.filterResetTimer);
-    this.activeView.set(view);
+  protected openView(event: MouseEvent, view: 'timeline' | 'map', item?: TripUpdate): void {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (item) this.select(item);
+    this.selectView(view, Boolean(item));
+  }
+  protected selectView(view: TripView, focusTrip = false): void {
+    const previous = this.activeView();
+    if (view === previous) return;
+    this.location.go(view === 'map' ? '/map' : '/', this.query(), { tripView: view });
+    this.setView(view, focusTrip);
+    if (previous !== 'errors' && view !== 'errors') return;
+
+    this.pendingAgency = undefined;
     this.agencyFilter.set('');
     this.unmatchedAgency.set(undefined);
     this.showStaticOnlyTrips.set(false);
-    this.setQueryParam('show_static', '');
-    this.setQueryParam('agency', '');
     this.routeTypeFilter.set('');
-    this.setQueryParam('route_type', '');
     this.activeTripsOnly.set(false);
-    this.setQueryParam('active', '');
     this.groupByRouteShortName.set(false);
     this.expandedRouteShortNames.set(new Set());
-    this.selectedId.set(this.filteredItems()[0]?.id);
+    for (const param of ['show_static', 'agency', 'route_type', 'active']) this.setQueryParam(param, '');
+    if (!focusTrip) this.selectedId.set(this.filteredItems()[0]?.id);
+  }
+  private setView(view: TripView, focusTrip = false): void {
+    window.clearTimeout(this.filterResetTimer);
+    this.mapTripFocusRequest.set(focusTrip ? 1 : 0);
+    this.selectedPosition.set(undefined);
+    this.activeView.set(view);
     if (view === 'timeline') this.positionTimelineAtNow();
+  }
+  private viewFromLocation(): TripView {
+    if (this.location.path().split('?')[0] === '/map') return 'map';
+    return window.history.state?.tripView === 'errors' ? 'errors' : 'timeline';
+  }
+  private restoreView(): void {
+    this.setView(this.viewFromLocation());
+    const search = window.location.search;
+    if (search === this.query()) return;
+
+    const params = new URLSearchParams(search);
+    const previousAgency = new URLSearchParams(this.query()).get('agency');
+    const agency = params.get('agency');
+    this.query.set(search);
+    this.searchTerm.set(params.get('q') ?? '');
+    this.routeTypeFilter.set(routeTypeFromQuery(params.get('route_type')));
+    this.relationshipFilter.set(statusFromQuery(params.get('status')));
+    this.activeTripsOnly.set(booleanFromQuery(params.get('active')));
+    this.showStaticOnlyTrips.set(booleanFromQuery(params.get('show_static')));
+    if (agency !== previousAgency) {
+      this.agencyFilter.set('');
+      this.unmatchedAgency.set(undefined);
+      this.groupByRouteShortName.set(false);
+      this.expandedRouteShortNames.set(new Set());
+      this.pendingAgency = agency?.trim() || undefined;
+      if (this.parseState().status === 'complete') this.resolveUrlAgency();
+    }
   }
   protected trackById(_index: number, item: TripUpdate): string { return item.id; }
   protected resetNowTime(): void {
@@ -774,6 +823,7 @@ export class AppComponent {
     if (value) url.searchParams.set(name, value);
     else url.searchParams.delete(name);
     window.history.replaceState(window.history.state, '', url);
+    this.query.set(url.search);
   }
   protected updateShowStaticOnlyTrips(event: Event): void {
     const checked = (event.target as HTMLInputElement).checked && this.canShowStaticOnlyTrips();
@@ -792,7 +842,7 @@ export class AppComponent {
     this.resetNowTime();
     window.clearTimeout(this.filterResetTimer);
     this.filterResetTimer = window.setTimeout(() => {
-      const first = this.activeView() === 'timeline' && this.groupByRouteShortName() && this.canGroupByRouteShortName()
+      const first = this.activeView() !== 'errors' && this.groupByRouteShortName() && this.canGroupByRouteShortName()
         ? this.timelineGroups()[0]?.rows[0]?.item
         : this.filteredItems()[0];
       this.selectedId.set(first?.id);
