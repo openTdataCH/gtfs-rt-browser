@@ -4,7 +4,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, e
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription } from 'rxjs';
 import type { Position } from 'geojson';
-import { TripActivityChartComponent } from './activity-chart/trip-activity-chart.component';
+import { GtfsRtComparisonComponent } from './gtfs-rt/comparison/gtfs-rt-comparison.component';
 import { APP_URLS } from './config';
 import { MapComponent } from './map/map.component';
 import type { TripPositionUpdate } from './map/trip-position';
@@ -86,7 +86,7 @@ interface ServiceCalendarMonth {
 
 @Component({
   selector: 'app-root',
-  imports: [ScrollingModule, DatePipe, DecimalPipe, MapComponent, TripActivityChartComponent],
+  imports: [ScrollingModule, DatePipe, DecimalPipe, MapComponent, GtfsRtComparisonComponent],
   templateUrl: './app.component.html',
   styleUrl: './app.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush

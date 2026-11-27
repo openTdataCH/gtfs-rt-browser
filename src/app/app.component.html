@@ -91,7 +91,7 @@
                 </div>
               </section>
               @if (timelineControlsExpanded()) {
-                <app-trip-activity-chart [reports]="monthlyActivityReports()" [day]="metadata()!.feedDay"
+                <app-gtfs-rt-comparison [reports]="monthlyActivityReports()" [day]="metadata()!.feedDay"
                   [time]="nowTime()" [agencyId]="agencyFilter()" [realtime]="activeRealtimeMessages()"
                   [scheduled]="activeStaticTrips()" />
               }
