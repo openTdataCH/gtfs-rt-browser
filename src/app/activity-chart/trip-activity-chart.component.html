@@ -1,38 +1,83 @@
+@let snapshots = stacks();
+
 <figure class="activity" aria-label="Active messages and trips by day">
   <figcaption class="activity-legend">
     <span><span class="activity-swatch realtime" aria-hidden="true"></span> Active GTFS-RT messages</span>
     <span><span class="activity-swatch scheduled" aria-hidden="true"></span> Active GTFS-S trips</span>
   </figcaption>
-  <div class="activity-plot">
-    <div class="activity-scale" aria-hidden="true">
-      <span>{{ axisMaximum() | number }}</span>
-      <span>{{ axisMaximum() / 2 | number }}</span>
-      <span>0</span>
-    </div>
-    <div #activityScroll class="activity-scroll" tabindex="0" role="region" aria-label="Daily activity, scroll horizontally">
-      <div class="activity-track">
-        @for (point of points(); track point.day + point.time) {
-          @let description = pointDescription(point);
-          <div class="activity-column" [class.activity-column-now]="point.isNow">
-            <div class="activity-bars" role="img" [attr.aria-label]="description" [title]="description">
-              @if (point.realtime !== undefined) {
-                <span class="activity-bar realtime" [style.height.%]="point.realtime / axisMaximum() * 100"></span>
-              } @else {
-                <span class="activity-missing" aria-hidden="true">–</span>
-              }
-              @if (point.scheduled !== undefined) {
-                <span class="activity-bar scheduled" [style.height.%]="point.scheduled / axisMaximum() * 100"></span>
-              } @else {
-                <span class="activity-missing" aria-hidden="true">–</span>
-              }
+  <div #activityScroll class="activity-scroll" tabindex="0" role="region" aria-label="Daily activity, scroll horizontally">
+    <table class="activity-table" [style.--snapshot-count]="snapshots.length" aria-label="Active counts and coverage by snapshot">
+      <colgroup>
+        <col class="activity-heading-column">
+        <col>
+        <col class="activity-snapshot-column" [attr.span]="snapshots.length">
+      </colgroup>
+      <thead>
+        <tr class="activity-plot-row" aria-hidden="true">
+          <td class="activity-heading">
+            <div class="activity-scale">
+              <span>{{ axisMaximum() | number }}</span>
+              <span>{{ axisMaximum() / 2 | number }}</span>
+              <span>0</span>
             </div>
-            <div class="activity-label">
-              <strong>{{ point.day + 'T00:00:00Z' | date:'d MMM':'UTC':'en-US' }}</strong>
-              <span>@if (point.isNow) { Now · }{{ point.time }}</span>
-            </div>
-          </div>
-        }
-      </div>
-    </div>
+          </td>
+          <td></td>
+          @for (stack of snapshots; track stack.point.day + stack.point.time) {
+            <td [class.activity-now]="stack.point.isNow">
+              <div class="activity-bars" [title]="stack.description">
+                <div class="activity-stack">
+                  @if (stack.point.scheduled !== undefined) {
+                    <span class="activity-bar scheduled" [style.height.%]="stack.scheduledHeight"></span>
+                  } @else if (stack.point.realtime === undefined) {
+                    <span class="activity-missing">–</span>
+                  }
+                  @if (stack.point.realtime !== undefined) {
+                    <span class="activity-bar realtime" [style.height.%]="stack.realtimeHeight"></span>
+                  }
+                  @if (stack.point.scheduled !== undefined) {
+                    @if (stack.scheduledHeight < stack.realtimeHeight) {
+                      <span class="activity-static-marker" [style.bottom.%]="stack.scheduledHeight"></span>
+                    }
+                  }
+                </div>
+              </div>
+            </td>
+          }
+        </tr>
+        <tr class="activity-date-row">
+          <th class="activity-heading" scope="col">Snapshot</th>
+          <td aria-hidden="true"></td>
+          @for (stack of snapshots; track stack.point.day + stack.point.time) {
+            <th scope="col" [class.activity-now]="stack.point.isNow">
+              <span class="activity-date">{{ stack.point.day + 'T00:00:00Z' | date:'d MMM':'UTC':'en-US' }}</span>
+              <span class="activity-time">@if (stack.point.isNow) { Now · }{{ stack.point.time }}</span>
+            </th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="activity-realtime-row">
+          <th class="activity-heading" scope="row" title="Active GTFS-RT messages">GTFS-RT</th>
+          <td aria-hidden="true"></td>
+          @for (stack of snapshots; track stack.point.day + stack.point.time) {
+            <td [class.activity-now]="stack.point.isNow">{{ stack.realtimeLabel }}</td>
+          }
+        </tr>
+        <tr class="activity-scheduled-row">
+          <th class="activity-heading" scope="row" title="Active GTFS-S trips">GTFS-S</th>
+          <td aria-hidden="true"></td>
+          @for (stack of snapshots; track stack.point.day + stack.point.time) {
+            <td [class.activity-now]="stack.point.isNow">{{ stack.scheduledLabel }}</td>
+          }
+        </tr>
+        <tr class="activity-coverage-row">
+          <th class="activity-heading" scope="row" title="Active GTFS-RT messages divided by active GTFS-S trips">Coverage</th>
+          <td aria-hidden="true"></td>
+          @for (stack of snapshots; track stack.point.day + stack.point.time) {
+            <td [class.activity-now]="stack.point.isNow">{{ stack.coverage }}</td>
+          }
+        </tr>
+      </tbody>
+    </table>
   </div>
 </figure>

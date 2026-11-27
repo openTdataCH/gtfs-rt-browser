@@ -26,7 +26,9 @@ export class TripActivityChartComponent {
   readonly scheduled = input<number>();
 
   private readonly scroller = viewChild<ElementRef<HTMLDivElement>>('activityScroll');
-  private readonly numberFormat = new Intl.NumberFormat(inject(LOCALE_ID));
+  private readonly locale = inject(LOCALE_ID);
+  private readonly numberFormat = new Intl.NumberFormat(this.locale);
+  private readonly percentFormat = new Intl.NumberFormat(this.locale, { style: 'percent', maximumFractionDigits: 1 });
 
   private readonly history = computed(() => {
     const roundedTime = new Date(`${this.day()}T${this.time()}:00Z`);
@@ -82,7 +84,7 @@ export class TripActivityChartComponent {
     return points;
   });
 
-  protected readonly points = computed(() => {
+  private readonly points = computed(() => {
     const points = this.history().slice();
     points.push({
       day: this.day(), time: this.time(), realtime: this.realtime(), scheduled: this.scheduled(), isNow: true
@@ -106,6 +108,31 @@ export class TripActivityChartComponent {
     return maximum;
   });
 
+  protected readonly stacks = computed(() => {
+    const maximum = this.axisMaximum();
+    return this.points().map(point => {
+      let realtimeHeight = 0;
+      let scheduledHeight = 0;
+      if (point.realtime !== undefined) {
+        realtimeHeight = point.realtime / maximum * 100;
+      }
+      if (point.scheduled !== undefined) {
+        scheduledHeight = point.scheduled / maximum * 100;
+      }
+
+      let coverage = '—';
+      const ratio = coverageRatio(point);
+      if (ratio !== undefined) {
+        coverage = this.percentFormat.format(ratio);
+      }
+
+      const realtimeLabel = this.countLabel(point.realtime);
+      const scheduledLabel = this.countLabel(point.scheduled);
+      const description = `${point.day} ${point.time}\nActive GTFS-RT messages: ${realtimeLabel}\nActive GTFS-S trips: ${scheduledLabel}\nCoverage: ${coverage}`;
+      return { point, realtimeHeight, scheduledHeight, realtimeLabel, scheduledLabel, coverage, description };
+    });
+  });
+
   constructor() {
     effect(onCleanup => {
       this.history();
@@ -120,17 +147,26 @@ export class TripActivityChartComponent {
     });
   }
 
-  protected pointDescription(point: ActivityPoint): string {
-    let realtime = 'unavailable';
-    let scheduled = 'unavailable';
-    if (point.realtime !== undefined) {
-      realtime = this.numberFormat.format(point.realtime);
+  private countLabel(count: number | undefined): string {
+    if (count === undefined) {
+      return '—';
     }
-    if (point.scheduled !== undefined) {
-      scheduled = this.numberFormat.format(point.scheduled);
-    }
-    return `${point.day} ${point.time}\nActive GTFS-RT messages: ${realtime}\nActive GTFS-S trips: ${scheduled}`;
+    return this.numberFormat.format(count);
   }
+}
+
+function coverageRatio(point: ActivityPoint): number | undefined {
+  if (point.realtime === undefined) {
+    return undefined;
+  }
+  if (point.scheduled === undefined) {
+    return undefined;
+  }
+  if (point.scheduled <= 0) {
+    return undefined;
+  }
+  const ratio = point.realtime / point.scheduled;
+  return ratio;
 }
 
 function countTrips(counts: Record<string, number> | undefined, agencyId: string): number | undefined {
