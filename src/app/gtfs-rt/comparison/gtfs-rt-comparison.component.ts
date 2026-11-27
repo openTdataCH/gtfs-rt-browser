@@ -41,77 +41,38 @@ export class GtfsRtComparisonComponent {
   private readonly percentFormat = new Intl.NumberFormat(this.locale, { style: 'percent', maximumFractionDigits: 1 });
   protected readonly tooltip = signal<ActivityTooltip | undefined>(undefined);
 
-  private readonly history = computed(() => {
-    const roundedTime = new Date(`${this.day()}T${this.time()}:00Z`);
-    if (roundedTime.getUTCMinutes() === 0) {
-      roundedTime.setUTCHours(roundedTime.getUTCHours() - 1);
-    }
-    roundedTime.setUTCMinutes(0);
-    const latestDay = roundedTime.toISOString().slice(0, 10);
-    const reports = this.reports();
+  private readonly reportedPoints = computed(() => {
     const agencyId = this.agencyId();
-    const months = Array.from(reports.keys()).sort();
-    let firstDay = latestDay;
-    if (months.length > 0) {
-      const firstReportDay = `${months[0]}-01`;
-      if (firstReportDay < firstDay) {
-        firstDay = firstReportDay;
-      }
-    }
-
-    const points: ActivityPoint[] = [];
-    const date = new Date(`${firstDay}T00:00:00Z`);
-    for (; date <= roundedTime; date.setUTCDate(date.getUTCDate() + 1)) {
-      if ([0, 6].includes(date.getUTCDay())) {
-        continue;
-      }
-      const day = date.toISOString().slice(0, 10);
-      const report = reports.get(day.slice(0, 7));
-      const dayKey = day.slice(8, 10);
-      const snapshots = report?.report_days?.[dayKey];
-      if (snapshots === undefined) {
-        continue;
-      }
-      const realtimeSnapshots = report?.gtfs_rt_active_by_agency?.[dayKey];
-      const staticSnapshots = report?.trips_active_by_agency?.[dayKey];
-      let lastHour = 23;
-      if (day === latestDay) {
-        lastHour = roundedTime.getUTCHours();
-      }
-
-      for (let hour = 0; hour <= lastHour; hour++) {
-        const hourLabel = String(hour).padStart(2, '0');
-        const snapshotKey = `${hourLabel}00`;
-        const realtimeByAgency = realtimeSnapshots?.[snapshotKey];
-        let realtime = snapshots[snapshotKey]?.total_active_rows_no;
-        if (agencyId !== '') {
-          realtime = countTrips(realtimeByAgency, agencyId);
-        } else if (realtime === undefined) {
-          realtime = countTrips(realtimeByAgency, agencyId);
-        }
-        let tick: ActivityPoint['tick'] = undefined;
-        if (hour === 0) {
-          tick = 'day';
-        } else if (hour % 6 === 0) {
-          tick = 'hour';
-        }
-        points.push({
-          day,
-          time: `${hourLabel}:00`,
-          realtime,
-          scheduled: countTrips(staticSnapshots?.[snapshotKey], agencyId),
-          isNow: false,
-          tick
-        });
-      }
-    }
+    const months = Array.from(this.reports().entries()).sort(([left], [right]) => left.localeCompare(right));
+    const points = months.flatMap(([month, report]) => reportMonthPoints(month, report, agencyId));
     return points;
   });
 
   private readonly points = computed(() => {
-    const points = this.history().slice();
-    points.push({
-      day: this.day(), time: this.time(), realtime: this.realtime(), scheduled: this.scheduled(), isNow: true, tick: 'day'
+    const points = this.reportedPoints().slice();
+    const day = this.day();
+    const time = this.time();
+    const selectedTime = day + time;
+    let index = points.findIndex(point => point.day + point.time >= selectedTime);
+    if (index === -1) {
+      index = points.length;
+    }
+
+    let replaceCount = 0;
+    const next = points[index];
+    if (next !== undefined) {
+      if (next.day + next.time === selectedTime) {
+        replaceCount = 1;
+      }
+    }
+
+    let tick: ActivityPoint['tick'] = 'day';
+    const previous = points[index - 1];
+    if (previous?.day === day) {
+      tick = 'hour';
+    }
+    points.splice(index, replaceCount, {
+      day, time, realtime: this.realtime(), scheduled: this.scheduled(), isNow: true, tick
     });
     return points;
   });
@@ -166,13 +127,22 @@ export class GtfsRtComparisonComponent {
       window.removeEventListener('resize', refreshTooltip);
     });
     effect(onCleanup => {
-      this.history();
+      this.reportedPoints();
+      this.day();
+      this.time();
       const scroller = this.scroller()?.nativeElement;
       if (scroller === undefined) {
         return;
       }
       const frame = window.requestAnimationFrame(() => {
-        scroller.scrollLeft = scroller.scrollWidth;
+        const selected = scroller.querySelector<HTMLElement>('.activity-snapshot-cell.activity-now');
+        if (!selected) {
+          return;
+        }
+        const viewport = scroller.getBoundingClientRect();
+        const column = selected.getBoundingClientRect();
+        const selectedCenter = scroller.scrollLeft + column.left - viewport.left + column.width / 2;
+        scroller.scrollLeft = selectedCenter - scroller.clientWidth / 2;
       });
       onCleanup(() => window.cancelAnimationFrame(frame));
     });
@@ -266,6 +236,62 @@ export class GtfsRtComparisonComponent {
     }
     return this.numberFormat.format(count);
   }
+}
+
+function reportMonthPoints(month: string, report: GtfsRtStaticMonthlyReportDto, agencyId: string): ActivityPoint[] {
+  const points: ActivityPoint[] = [];
+  const reportDays = report.report_days;
+  if (!reportDays) {
+    return points;
+  }
+
+  for (const dayKey of Object.keys(reportDays).sort()) {
+    const day = `${month}-${dayKey}`;
+    const date = new Date(`${day}T00:00:00Z`);
+    if ([0, 6].includes(date.getUTCDay())) {
+      continue;
+    }
+
+    const snapshots = reportDays[dayKey];
+    if (!snapshots) {
+      continue;
+    }
+    const lastHourKey = Object.keys(snapshots).sort().at(-1);
+    if (lastHourKey === undefined) {
+      continue;
+    }
+    const lastHour = Number(lastHourKey.slice(0, 2));
+    const realtimeSnapshots = report.gtfs_rt_active_by_agency?.[dayKey];
+    const staticSnapshots = report.trips_active_by_agency?.[dayKey];
+
+    for (let hour = 0; hour <= lastHour; hour++) {
+      const hourLabel = String(hour).padStart(2, '0');
+      const snapshotKey = `${hourLabel}00`;
+      const realtimeByAgency = realtimeSnapshots?.[snapshotKey];
+      let realtime = snapshots[snapshotKey]?.total_active_rows_no;
+      if (agencyId !== '') {
+        realtime = countTrips(realtimeByAgency, agencyId);
+      } else if (realtime === undefined) {
+        realtime = countTrips(realtimeByAgency, agencyId);
+      }
+
+      let tick: ActivityPoint['tick'] = undefined;
+      if (hour === 0) {
+        tick = 'day';
+      } else if (hour % 6 === 0) {
+        tick = 'hour';
+      }
+      points.push({
+        day,
+        time: `${hourLabel}:00`,
+        realtime,
+        scheduled: countTrips(staticSnapshots?.[snapshotKey], agencyId),
+        isNow: false,
+        tick
+      });
+    }
+  }
+  return points;
 }
 
 function coverageRatio(point: ActivityPoint): number | undefined {

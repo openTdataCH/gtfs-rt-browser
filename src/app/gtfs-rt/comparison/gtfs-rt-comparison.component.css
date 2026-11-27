@@ -1,7 +1,8 @@
 :host { display: block; min-width: 0; }
 .activity {
   --plot-height: clamp(4.75rem, 11dvh, 7rem);
-  --heading-width: 3.5rem; --snapshot-width: .75rem; --selected-width: 1.375rem;
+  --heading-width: 3.5rem; --snapshot-width: .75rem;
+  --edge-space: 3rem;
   margin: 0;
 }
 .activity-legend { display: flex; flex-wrap: wrap; gap: .15rem .85rem; margin-bottom: .4rem; font-size: .8125rem; }
@@ -9,9 +10,9 @@
 .activity-swatch { width: .65rem; height: .65rem; border-radius: .12rem; }
 .realtime { background: #2468a4; }
 .scheduled { background: #8395ab; }
-.activity-scroll { overflow-x: auto; scrollbar-width: thin; scroll-padding-inline: var(--heading-width) var(--selected-width); }
+.activity-scroll { overflow-x: auto; scrollbar-width: thin; scroll-padding-inline-start: var(--heading-width); }
 .activity-table {
-  width: max(100%, calc(var(--heading-width) + var(--history-count) * var(--snapshot-width) + var(--selected-width)));
+  width: max(100%, calc(var(--heading-width) + var(--snapshot-count) * var(--snapshot-width) + 2 * var(--edge-space)));
   table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
@@ -31,7 +32,7 @@
   text-align: start;
 }
 .activity-snapshot-cell { width: var(--snapshot-width); }
-.activity-snapshot-cell.activity-now { width: var(--selected-width); }
+.activity-edge-space { width: var(--edge-space); }
 .activity-scale {
   display: flex; flex-direction: column; justify-content: space-between;
   height: var(--plot-height); padding-right: .45rem; text-align: right; font-size: .75rem; line-height: 1;
@@ -44,7 +45,6 @@
   background-repeat: no-repeat;
 }
 .activity-now {
-  position: sticky; inset-inline-end: 0; z-index: 1;
   background-color: #e9f2ff; box-shadow: -1px 0 #c7d8ec;
 }
 .activity-bars { display: flex; justify-content: center; height: var(--plot-height); }

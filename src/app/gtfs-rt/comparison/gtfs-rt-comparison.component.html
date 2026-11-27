@@ -6,7 +6,7 @@
     <span><span class="activity-swatch scheduled" aria-hidden="true"></span> Active GTFS-S trips</span>
   </figcaption>
   <div #activityScroll class="activity-scroll" tabindex="0" role="region" aria-label="Hourly activity, scroll horizontally">
-    <table class="activity-table" [style.--history-count]="snapshots.length - 1" aria-label="Active messages and trips by snapshot">
+    <table class="activity-table" [style.--snapshot-count]="snapshots.length" aria-label="Active messages and trips by snapshot">
       <thead>
         <tr class="activity-plot-row" (pointerover)="showTooltip($event)" (pointerout)="hideHoveredTooltip($event)"
           (focusin)="showTooltip($event)" (focusout)="hideTooltip()" (click)="showTooltip($event)"
@@ -20,6 +20,7 @@
             </div>
           </td>
           <td aria-hidden="true"></td>
+          <td class="activity-edge-space" aria-hidden="true"></td>
           @for (stack of snapshots; track stack.point.day + stack.point.time) {
             <td class="activity-snapshot-cell" [class.activity-now]="stack.point.isNow" [class.activity-day-tick]="stack.point.tick === 'day'">
               <div class="activity-bars" role="img" [attr.aria-label]="stack.description" [attr.tabindex]="stack.point.isNow ? 0 : -1">
@@ -39,10 +40,12 @@
               </div>
             </td>
           }
+          <td class="activity-edge-space" aria-hidden="true"></td>
         </tr>
         <tr class="activity-date-row">
           <th class="activity-heading" scope="col">Date</th>
           <td aria-hidden="true"></td>
+          <td class="activity-edge-space" aria-hidden="true"></td>
           @for (stack of snapshots; track stack.point.day + stack.point.time) {
             <th scope="col" [class.activity-now]="stack.point.isNow" [class.activity-day-tick]="stack.point.tick === 'day'"
               [class.activity-hour-tick]="stack.point.tick === 'hour'">
@@ -53,6 +56,7 @@
               }
             </th>
           }
+          <td class="activity-edge-space" aria-hidden="true"></td>
         </tr>
       </thead>
     </table>
