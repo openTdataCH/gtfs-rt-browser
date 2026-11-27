@@ -1,19 +1,17 @@
 @let snapshots = stacks();
 
-<figure class="activity" aria-label="Active messages and trips by day">
+<figure class="activity" aria-label="Active messages and trips by hour">
   <figcaption class="activity-legend">
     <span><span class="activity-swatch realtime" aria-hidden="true"></span> Active GTFS-RT messages</span>
     <span><span class="activity-swatch scheduled" aria-hidden="true"></span> Active GTFS-S trips</span>
   </figcaption>
-  <div #activityScroll class="activity-scroll" tabindex="0" role="region" aria-label="Daily activity, scroll horizontally">
-    <table class="activity-table" [style.--snapshot-count]="snapshots.length" aria-label="Active counts and coverage by snapshot">
-      <colgroup>
-        <col class="activity-heading-column">
-        <col>
-        <col class="activity-snapshot-column" [attr.span]="snapshots.length">
-      </colgroup>
+  <div #activityScroll class="activity-scroll" tabindex="0" role="region" aria-label="Hourly activity, scroll horizontally">
+    <table class="activity-table" [style.--history-count]="snapshots.length - 1" aria-label="Active messages and trips by snapshot">
       <thead>
-        <tr class="activity-plot-row">
+        <tr class="activity-plot-row" (pointerover)="showTooltip($event)" (pointerout)="hideHoveredTooltip($event)"
+          (focusin)="showTooltip($event)" (focusout)="hideTooltip()" (click)="showTooltip($event)"
+          (keydown.escape)="hideTooltip()" (keydown.arrowleft)="focusAdjacentSnapshot($event, -1)"
+          (keydown.arrowright)="focusAdjacentSnapshot($event, 1)">
           <td class="activity-heading" aria-hidden="true">
             <div class="activity-scale">
               <span>{{ axisMaximum() | number }}</span>
@@ -23,16 +21,11 @@
           </td>
           <td aria-hidden="true"></td>
           @for (stack of snapshots; track stack.point.day + stack.point.time) {
-            <td [class.activity-now]="stack.point.isNow">
-              <div class="activity-bars" role="img" [attr.aria-label]="stack.description"
-                [attr.tabindex]="stack.point.isNow ? 0 : null"
-                (pointerenter)="showTooltip($event, stack.description)" (pointerleave)="hideHoveredTooltip($event)"
-                (focus)="showTooltip($event, stack.description)" (blur)="hideTooltip()" (keydown.escape)="hideTooltip()">
+            <td class="activity-snapshot-cell" [class.activity-now]="stack.point.isNow" [class.activity-day-tick]="stack.point.tick === 'day'">
+              <div class="activity-bars" role="img" [attr.aria-label]="stack.description" [attr.tabindex]="stack.point.isNow ? 0 : -1">
                 <div class="activity-stack">
                   @if (stack.point.scheduled !== undefined) {
                     <span class="activity-bar scheduled" [style.height.%]="stack.scheduledHeight"></span>
-                  } @else if (stack.point.realtime === undefined) {
-                    <span class="activity-missing">–</span>
                   }
                   @if (stack.point.realtime !== undefined) {
                     <span class="activity-bar realtime" [style.height.%]="stack.realtimeHeight"></span>
@@ -48,39 +41,20 @@
           }
         </tr>
         <tr class="activity-date-row">
-          <th class="activity-heading" scope="col">Snapshot</th>
+          <th class="activity-heading" scope="col">Date</th>
           <td aria-hidden="true"></td>
           @for (stack of snapshots; track stack.point.day + stack.point.time) {
-            <th scope="col" [class.activity-now]="stack.point.isNow">
-              <span class="activity-date">{{ stack.point.day + 'T00:00:00Z' | date:'d MMM':'UTC':'en-US' }}</span>
-              <span class="activity-time">@if (stack.point.isNow) { Now · }{{ stack.point.time }}</span>
+            <th scope="col" [class.activity-now]="stack.point.isNow" [class.activity-day-tick]="stack.point.tick === 'day'"
+              [class.activity-hour-tick]="stack.point.tick === 'hour'">
+              @if (stack.point.tick === 'day') {
+                <span class="activity-date">{{ stack.point.day + 'T00:00:00Z' | date:'d MMM':'UTC':'en-US' }}</span>
+              } @else if (stack.point.tick === 'hour') {
+                <span class="activity-hour">{{ stack.point.time }}</span>
+              }
             </th>
           }
         </tr>
       </thead>
-      <tbody>
-        <tr class="activity-realtime-row">
-          <th class="activity-heading" scope="row" title="Active GTFS-RT messages">GTFS-RT</th>
-          <td aria-hidden="true"></td>
-          @for (stack of snapshots; track stack.point.day + stack.point.time) {
-            <td [class.activity-now]="stack.point.isNow">{{ stack.realtimeLabel }}</td>
-          }
-        </tr>
-        <tr class="activity-scheduled-row">
-          <th class="activity-heading" scope="row" title="Active GTFS-S trips">GTFS-S</th>
-          <td aria-hidden="true"></td>
-          @for (stack of snapshots; track stack.point.day + stack.point.time) {
-            <td [class.activity-now]="stack.point.isNow">{{ stack.scheduledLabel }}</td>
-          }
-        </tr>
-        <tr class="activity-coverage-row">
-          <th class="activity-heading" scope="row" title="Active GTFS-RT messages divided by active GTFS-S trips">Coverage</th>
-          <td aria-hidden="true"></td>
-          @for (stack of snapshots; track stack.point.day + stack.point.time) {
-            <td [class.activity-now]="stack.point.isNow">{{ stack.coverage }}</td>
-          }
-        </tr>
-      </tbody>
     </table>
   </div>
   @if (tooltip(); as item) {

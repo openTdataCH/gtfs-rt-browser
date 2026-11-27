@@ -8,9 +8,11 @@ interface ActivityPoint {
   readonly realtime: number | undefined;
   readonly scheduled: number | undefined;
   readonly isNow: boolean;
+  readonly tick: 'day' | 'hour' | undefined;
 }
 
 interface ActivityTooltip {
+  readonly anchor: HTMLElement;
   readonly description: string;
   readonly left: number;
   readonly top: number;
@@ -46,8 +48,6 @@ export class GtfsRtComparisonComponent {
     }
     roundedTime.setUTCMinutes(0);
     const latestDay = roundedTime.toISOString().slice(0, 10);
-    const hour = String(roundedTime.getUTCHours()).padStart(2, '0');
-    const snapshotKey = `${hour}00`;
     const reports = this.reports();
     const agencyId = this.agencyId();
     const months = Array.from(reports.keys()).sort();
@@ -68,27 +68,42 @@ export class GtfsRtComparisonComponent {
       const day = date.toISOString().slice(0, 10);
       const report = reports.get(day.slice(0, 7));
       const dayKey = day.slice(8, 10);
-      const snapshot = report?.report_days?.[dayKey]?.[snapshotKey];
-      if (snapshot === undefined) {
-        if (day !== latestDay) {
-          continue;
+      const snapshots = report?.report_days?.[dayKey];
+      if (snapshots === undefined) {
+        continue;
+      }
+      const realtimeSnapshots = report?.gtfs_rt_active_by_agency?.[dayKey];
+      const staticSnapshots = report?.trips_active_by_agency?.[dayKey];
+      let lastHour = 23;
+      if (day === latestDay) {
+        lastHour = roundedTime.getUTCHours();
+      }
+
+      for (let hour = 0; hour <= lastHour; hour++) {
+        const hourLabel = String(hour).padStart(2, '0');
+        const snapshotKey = `${hourLabel}00`;
+        const realtimeByAgency = realtimeSnapshots?.[snapshotKey];
+        let realtime = snapshots[snapshotKey]?.total_active_rows_no;
+        if (agencyId !== '') {
+          realtime = countTrips(realtimeByAgency, agencyId);
+        } else if (realtime === undefined) {
+          realtime = countTrips(realtimeByAgency, agencyId);
         }
+        let tick: ActivityPoint['tick'] = undefined;
+        if (hour === 0) {
+          tick = 'day';
+        } else if (hour % 6 === 0) {
+          tick = 'hour';
+        }
+        points.push({
+          day,
+          time: `${hourLabel}:00`,
+          realtime,
+          scheduled: countTrips(staticSnapshots?.[snapshotKey], agencyId),
+          isNow: false,
+          tick
+        });
       }
-      const realtimeByAgency = report?.gtfs_rt_active_by_agency?.[dayKey]?.[snapshotKey];
-      const staticByAgency = report?.trips_active_by_agency?.[dayKey]?.[snapshotKey];
-      let realtime = snapshot?.total_active_rows_no;
-      if (agencyId !== '') {
-        realtime = countTrips(realtimeByAgency, agencyId);
-      } else if (realtime === undefined) {
-        realtime = countTrips(realtimeByAgency, agencyId);
-      }
-      points.push({
-        day,
-        time: `${hour}:00`,
-        realtime,
-        scheduled: countTrips(staticByAgency, agencyId),
-        isNow: false
-      });
     }
     return points;
   });
@@ -96,7 +111,7 @@ export class GtfsRtComparisonComponent {
   private readonly points = computed(() => {
     const points = this.history().slice();
     points.push({
-      day: this.day(), time: this.time(), realtime: this.realtime(), scheduled: this.scheduled(), isNow: true
+      day: this.day(), time: this.time(), realtime: this.realtime(), scheduled: this.scheduled(), isNow: true, tick: 'day'
     });
     return points;
   });
@@ -138,17 +153,17 @@ export class GtfsRtComparisonComponent {
       const realtimeLabel = this.countLabel(point.realtime);
       const scheduledLabel = this.countLabel(point.scheduled);
       const description = `${point.day} ${point.time}\nActive GTFS-RT messages: ${realtimeLabel}\nActive GTFS-S trips: ${scheduledLabel}\nCoverage: ${coverage}`;
-      return { point, realtimeHeight, scheduledHeight, realtimeLabel, scheduledLabel, coverage, description };
+      return { point, realtimeHeight, scheduledHeight, description };
     });
   });
 
   constructor() {
-    const dismissTooltip = () => this.hideTooltip();
-    window.addEventListener('scroll', dismissTooltip, true);
-    window.addEventListener('resize', dismissTooltip);
+    const refreshTooltip = () => this.refreshTooltip();
+    window.addEventListener('scroll', refreshTooltip, true);
+    window.addEventListener('resize', refreshTooltip);
     inject(DestroyRef).onDestroy(() => {
-      window.removeEventListener('scroll', dismissTooltip, true);
-      window.removeEventListener('resize', dismissTooltip);
+      window.removeEventListener('scroll', refreshTooltip, true);
+      window.removeEventListener('resize', refreshTooltip);
     });
     effect(onCleanup => {
       this.history();
@@ -163,11 +178,46 @@ export class GtfsRtComparisonComponent {
     });
   }
 
-  protected showTooltip(event: Event, description: string): void {
-    const target = event.currentTarget;
-    if (!(target instanceof HTMLElement)) {
+  protected showTooltip(event: Event): void {
+    const bar = this.snapshotBar(event.target);
+    if (!bar) {
       return;
     }
+    const description = bar.getAttribute('aria-label');
+    if (!description) {
+      return;
+    }
+    this.positionTooltip(bar, description);
+  }
+
+  protected focusAdjacentSnapshot(event: Event, direction: -1 | 1): void {
+    const currentBar = this.snapshotBar(event.target);
+    if (!currentBar) {
+      return;
+    }
+    const cell = currentBar.parentElement;
+    const adjacent = direction === -1 ? cell?.previousElementSibling : cell?.nextElementSibling;
+    const bar = adjacent?.querySelector<HTMLElement>('.activity-bars');
+    if (!bar) {
+      return;
+    }
+    event.preventDefault();
+    bar.focus();
+  }
+
+  private refreshTooltip(): void {
+    const tooltip = this.tooltip();
+    if (tooltip === undefined) {
+      return;
+    }
+    if (tooltip.anchor === document.activeElement) {
+      this.positionTooltip(tooltip.anchor, tooltip.description);
+    } else {
+      this.hideTooltip();
+    }
+  }
+
+  private positionTooltip(target: HTMLElement, description: string): void {
     const bounds = target.getBoundingClientRect();
     const viewportWidth = document.documentElement.clientWidth;
     const margin = 8;
@@ -179,17 +229,35 @@ export class GtfsRtComparisonComponent {
     if (below) {
       top = bounds.bottom + margin;
     }
-    this.tooltip.set({ description, left, top, width, below });
+    this.tooltip.set({ anchor: target, description, left, top, width, below });
   }
 
   protected hideHoveredTooltip(event: PointerEvent): void {
-    if (event.currentTarget !== document.activeElement) {
-      this.hideTooltip();
+    const bar = this.snapshotBar(event.target);
+    if (!bar) {
+      return;
     }
+    if (bar === document.activeElement) {
+      return;
+    }
+    const nextTarget = event.relatedTarget;
+    if (nextTarget instanceof Node) {
+      if (bar.contains(nextTarget)) {
+        return;
+      }
+    }
+    this.hideTooltip();
   }
 
   protected hideTooltip(): void {
     this.tooltip.set(undefined);
+  }
+
+  private snapshotBar(target: EventTarget | null): HTMLElement | null {
+    if (target instanceof Element) {
+      return target.closest<HTMLElement>('.activity-bars');
+    }
+    return null;
   }
 
   private countLabel(count: number | undefined): string {
