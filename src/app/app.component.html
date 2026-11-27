@@ -2,8 +2,10 @@
 
 <div class="app-layout d-flex flex-column min-vh-100">
   <header class="app-header d-flex align-items-center gap-3 px-4 py-3">
-    <h1 class="h5 mb-0">{{ title }}</h1>
-    <span class="badge text-bg-light">TripUpdates</span>
+    <h1 class="h5 mb-0">
+      <a class="link-light text-decoration-none" [href]="homeHref">{{ title }}</a>
+    </h1>
+    <a class="badge text-bg-light text-decoration-none" [href]="homeHref">TripUpdates</a>
     <div class="header-view-switch btn-group btn-group-sm" role="group" aria-label="Trip update views">
       <a class="btn" [href]="timelineHref()"
         [class.btn-light]="activeView() === 'timeline'"
