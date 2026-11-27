@@ -55,7 +55,8 @@
       <div class="text-danger small border-bottom bg-white px-3 py-2" role="alert">{{ parseState().message }}</div>
     }
 
-        <ng-template #timelineControls>
+    @if (activeView() !== 'errors' && metadata()) {
+      <div class="timeline-toolbar">
           <button type="button" class="timeline-controls-toggle btn btn-light btn-sm" (click)="toggleTimelineControls()"
             aria-controls="timeline-controls" [attr.aria-expanded]="timelineControlsExpanded()"
             [attr.aria-label]="timelineControlsExpanded() ? 'Hide controls' : 'Show controls'"
@@ -63,7 +64,7 @@
             <span aria-hidden="true">{{ timelineControlsExpanded() ? '▴' : '▾' }}</span>
             <span>{{ timelineControlsExpanded() ? 'Hide controls' : 'Show controls' }}</span>
           </button>
-          <div id="timeline-controls" class="timeline-controls" [class.controls-collapsed]="!timelineControlsExpanded()">
+          <div class="timeline-controls">
           <div class="timeline-shared-filters align-items-start border-bottom bg-white" aria-label="Timeline time and filters">
             <section class="timeline-now-section" aria-label="Timeline time">
               <div class="timeline-now-control">
@@ -111,6 +112,7 @@
               </div>
             </div>
           </div>
+          <div id="timeline-controls" [class.d-none]="!timelineControlsExpanded()">
           @if (timelineControlsExpanded()) {
             <div class="text-secondary border-bottom bg-white px-3 py-2">
               <app-gtfs-rt-comparison [reports]="monthlyActivityReports()" [day]="metadata()!.feedDay"
@@ -178,11 +180,7 @@
             </div>
           </div>
           </div>
-        </ng-template>
-
-    @if (activeView() === 'timeline' && metadata()) {
-      <div class="timeline-toolbar">
-        <ng-container [ngTemplateOutlet]="timelineControls"></ng-container>
+          </div>
       </div>
     }
 
@@ -195,9 +193,6 @@
           </section>
         } @else if (activeView() !== 'errors') {
         <section class="timeline-pane d-flex flex-column overflow-hidden" [attr.aria-label]="isMap ? 'Trip list' : 'Trip timeline'">
-          @if (isMap) {
-            <ng-container [ngTemplateOutlet]="timelineControls"></ng-container>
-          }
           <div class="timeline-viewport flex-grow-1">
           @if (parseState().status === 'complete' && timelineStatus() !== 'loading' && !filteredItems().length) {
             <div class="timeline-empty-state small text-secondary bg-white p-3" role="status">
