@@ -158,13 +158,22 @@ export class AppComponent {
   protected readonly agencySort = signal<'name' | 'count'>('count');
   protected readonly routeTypeFilter = signal(routeTypeFromQuery(this.initialQuery.get('route_type')));
   protected readonly relationshipFilter = signal(statusFromQuery(this.initialQuery.get('status')));
-  protected readonly activeTripsOnly = signal(booleanFromQuery(this.initialQuery.get('active')));
+  private readonly activeTripsPreference = signal(booleanFromQuery(this.initialQuery.get('active'), true));
   protected readonly showStaticOnlyTrips = signal(booleanFromQuery(this.initialQuery.get('show_static')));
   protected readonly groupByRouteShortName = signal(false);
   protected readonly expandedRouteShortNames = signal<ReadonlySet<string>>(new Set());
   protected readonly filtersExpanded = signal(false);
   protected readonly timelineControlsExpanded = signal(window.matchMedia('(min-width: 768px)').matches);
   protected readonly activeView = signal<TripView>(this.viewFromLocation());
+  protected readonly activeTripsOnly = computed(() => {
+    if (this.activeView() === 'errors') {
+      return false;
+    }
+    if (this.timelineStatus() === 'error') {
+      return false;
+    }
+    return this.activeTripsPreference();
+  });
   protected readonly homeHref = this.location.prepareExternalUrl('/');
   protected readonly timelineHref = computed(() => this.location.prepareExternalUrl('/' + this.query()));
   protected readonly mapHref = computed(() => this.location.prepareExternalUrl('/map' + this.query()));
@@ -692,10 +701,9 @@ export class AppComponent {
     this.unmatchedAgency.set(undefined);
     this.showStaticOnlyTrips.set(false);
     this.routeTypeFilter.set('');
-    this.activeTripsOnly.set(false);
     this.groupByRouteShortName.set(false);
     this.expandedRouteShortNames.set(new Set());
-    for (const param of ['show_static', 'agency', 'route_type', 'active']) this.setQueryParam(param, '');
+    for (const param of ['show_static', 'agency', 'route_type']) this.setQueryParam(param, '');
     if (!focusTrip) this.selectedId.set(this.filteredItems()[0]?.id);
   }
   private setView(view: TripView, focusTrip = false): void {
@@ -733,7 +741,7 @@ export class AppComponent {
     this.searchTerm.set(params.get('q') ?? '');
     this.routeTypeFilter.set(routeTypeFromQuery(params.get('route_type')));
     this.relationshipFilter.set(statusFromQuery(params.get('status')));
-    this.activeTripsOnly.set(booleanFromQuery(params.get('active')));
+    this.activeTripsPreference.set(booleanFromQuery(params.get('active'), true));
     this.showStaticOnlyTrips.set(booleanFromQuery(params.get('show_static')));
     if (agency !== previousAgency) {
       this.agencyFilter.set('');
@@ -843,8 +851,12 @@ export class AppComponent {
   }
   protected updateActiveTripsOnly(event: Event): void {
     const checked = (event.target as HTMLInputElement).checked;
-    this.activeTripsOnly.set(checked);
-    this.setQueryParam('active', checked ? 'yes' : '');
+    this.activeTripsPreference.set(checked);
+    if (checked) {
+      this.setQueryParam('active', '');
+    } else {
+      this.setQueryParam('active', 'no');
+    }
     this.resetListAfterFilterChange();
   }
   private setQueryParam(name: string, value: string): void {
@@ -1285,8 +1297,12 @@ declare global {
   }
 }
 
-function booleanFromQuery(value: string | null): boolean {
-  return value !== null && ['yes', '1', 'true'].includes(value.trim().toLowerCase());
+function booleanFromQuery(value: string | null, defaultValue = false): boolean {
+  if (value === null) {
+    return defaultValue;
+  }
+  const normalizedValue = value.trim().toLowerCase();
+  return ['yes', '1', 'true'].includes(normalizedValue);
 }
 
 function routeTypeFromQuery(value: string | null): string {
