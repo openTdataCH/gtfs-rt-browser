@@ -5,7 +5,7 @@
   --edge-space: 3rem;
   margin: 0;
 }
-.activity-legend { display: flex; flex-wrap: wrap; gap: .15rem .85rem; margin-bottom: .4rem; font-size: .8125rem; }
+.activity-legend { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .85rem; margin-bottom: .4rem; font-size: .8125rem; }
 .activity-legend > span { display: inline-flex; align-items: center; gap: .35rem; }
 .activity-swatch { width: .65rem; height: .65rem; border-radius: .12rem; }
 .realtime { background: #2468a4; }

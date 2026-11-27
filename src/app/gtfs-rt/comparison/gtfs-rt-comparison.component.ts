@@ -134,22 +134,27 @@ export class GtfsRtComparisonComponent {
       this.reportedPoints();
       this.day();
       this.time();
-      const scroller = this.scroller()?.nativeElement;
-      if (scroller === undefined) {
+      if (this.scroller() === undefined) {
         return;
       }
-      const frame = window.requestAnimationFrame(() => {
-        const selected = scroller.querySelector<HTMLElement>('.activity-snapshot-cell.activity-now');
-        if (!selected) {
-          return;
-        }
-        const viewport = scroller.getBoundingClientRect();
-        const column = selected.getBoundingClientRect();
-        const selectedCenter = scroller.scrollLeft + column.left - viewport.left + column.width / 2;
-        scroller.scrollLeft = selectedCenter - scroller.clientWidth / 2;
-      });
+      const frame = window.requestAnimationFrame(() => this.scrollToSelectedMeasurement());
       onCleanup(() => window.cancelAnimationFrame(frame));
     });
+  }
+
+  protected scrollToSelectedMeasurement(): void {
+    const scroller = this.scroller()?.nativeElement;
+    if (scroller === undefined) {
+      return;
+    }
+    const selected = scroller.querySelector<HTMLElement>('.activity-snapshot-cell.activity-now');
+    if (!selected) {
+      return;
+    }
+    const viewport = scroller.getBoundingClientRect();
+    const column = selected.getBoundingClientRect();
+    const selectedCenter = scroller.scrollLeft + column.left - viewport.left + column.width / 2;
+    scroller.scrollLeft = selectedCenter - scroller.clientWidth / 2;
   }
 
   protected showTooltip(event: Event): void {

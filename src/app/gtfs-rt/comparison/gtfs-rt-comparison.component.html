@@ -4,6 +4,8 @@
   <figcaption class="activity-legend">
     <span><span class="activity-swatch realtime" aria-hidden="true"></span> Active GTFS-RT messages</span>
     <span><span class="activity-swatch scheduled" aria-hidden="true"></span> Active GTFS-S trips</span>
+    <button type="button" class="btn btn-sm btn-outline-secondary py-0" title="Scroll to the selected measurement"
+      aria-label="Reset chart scroll to the selected measurement" (click)="scrollToSelectedMeasurement()">Reset</button>
   </figcaption>
   <div #activityScroll class="activity-scroll" tabindex="0" role="region" aria-label="Hourly activity, scroll horizontally">
     <table class="activity-table" [style.--snapshot-count]="snapshots.length" aria-label="Active messages and trips by snapshot">
