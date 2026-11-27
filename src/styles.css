@@ -17,12 +17,14 @@ button, input, select { font: inherit; }
 .timeline-now-row { display: flex; gap: .2rem; }
 .timeline-now-reset { flex: 0 0 auto; padding: 0 .35rem; font-size: 1rem; line-height: 1; }
 .timeline-now-input.timeline-now-invalid { border-color: #dc3545; }
-.timeline-now-section {
-  display: flex; flex-direction: column; gap: .25rem;
-  padding-inline-end: .75rem; border-inline-end: 1px solid #dee2e6;
-}
+.timeline-now-section { padding-inline-end: .75rem; border-inline-end: 1px solid #dee2e6; }
+.timeline-toolbar { position: relative; flex-shrink: 0; min-height: 2.25rem; background: #fff; }
+.timeline-toolbar .timeline-controls { max-height: 45dvh; overflow-y: auto; }
 .timeline-shared-filters { padding-block: .5rem; padding-inline: 1rem 8rem; }
 .workspace-map .timeline-shared-filters { padding-inline-end: 1rem; }
+@media (min-width: 768px) {
+  .workspace-timeline .detail-summary { max-height: 45%; overflow-y: auto; }
+}
 @media (max-width: 991.98px) {
   .timeline-shared-filters { padding-top: 2rem; padding-inline-end: 1rem; }
   .workspace-map .timeline-shared-filters { padding-top: .5rem; }

@@ -180,7 +180,6 @@ th { white-space: nowrap; background: #f8f9fa; }
   .timeline-fetch-overlay { left: 0; }
   .app-header { padding-inline: 1rem !important; }
   .header-metadata { display: none !important; }
-  .timeline-controls { max-height: 60dvh; overflow-y: auto; }
   .error-filters.mobile-collapsed { display: none; }
   .search-input, .agency-filter, .route-type-select, .relationship-select { width: 100%; }
   .timeline-local-filters .search-input, .timeline-local-filters .route-type-select,
@@ -196,7 +195,7 @@ th { white-space: nowrap; background: #f8f9fa; }
     width: 100%;
     overflow: visible !important;
   }
-  .detail-summary { position: sticky; top: 0; z-index: 2; background: #fff; }
+  .workspace:not(.workspace-timeline) .detail-summary { position: sticky; top: 0; z-index: 2; background: #fff; }
   .stop-times-section { display: block; }
   .stop-times-scroll { max-height: 50dvh; }
 }
