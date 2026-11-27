@@ -1,6 +1,6 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, ElementRef, LOCALE_ID, computed, effect, inject, input, viewChild } from '@angular/core';
-import type { GtfsRtStaticMonthlyReportDto } from '../gtfs-rt/dto/monthly-report.dto';
+import type { GtfsRtStaticMonthlyReportDto } from '../dto/monthly-report.dto';
 
 interface ActivityPoint {
   readonly day: string;
@@ -11,13 +11,13 @@ interface ActivityPoint {
 }
 
 @Component({
-  selector: 'app-trip-activity-chart',
+  selector: 'app-gtfs-rt-comparison',
   imports: [DatePipe, DecimalPipe],
-  templateUrl: './trip-activity-chart.component.html',
-  styleUrl: './trip-activity-chart.component.css',
+  templateUrl: './gtfs-rt-comparison.component.html',
+  styleUrl: './gtfs-rt-comparison.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class TripActivityChartComponent {
+export class GtfsRtComparisonComponent {
   readonly reports = input.required<ReadonlyMap<string, GtfsRtStaticMonthlyReportDto>>();
   readonly day = input.required<string>();
   readonly time = input.required<string>();
