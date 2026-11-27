@@ -34,7 +34,7 @@
             @if (stack.gapBefore) {
               <td class="activity-day-gap" aria-hidden="true"></td>
             }
-            <td class="activity-snapshot-cell" [class.activity-now]="stack.point.isNow" [class.activity-day-tick]="stack.point.tick === 'day'">
+            <td class="activity-snapshot-cell" [class.activity-now]="stack.point.isNow" [class.activity-day-tick]="stack.startsDay">
               <div class="activity-bars" role="img" [attr.aria-label]="stack.description" [attr.tabindex]="stack.point.isNow ? 0 : -1">
                 <div class="activity-stack">
                   @if (stack.point.scheduled !== undefined) {
@@ -54,22 +54,34 @@
           }
           <td class="activity-edge-space" aria-hidden="true"></td>
         </tr>
-        <tr class="activity-date-row">
-          <th class="activity-heading" scope="col">Date</th>
+        <tr class="activity-time-row">
+          <th class="activity-heading" scope="row">Time</th>
           <td aria-hidden="true"></td>
           <td class="activity-edge-space" aria-hidden="true"></td>
           @for (stack of snapshots; track stack.point.day + stack.point.time) {
             @if (stack.gapBefore) {
               <td class="activity-day-gap" aria-hidden="true"></td>
             }
-            <th scope="col" [class.activity-now]="stack.point.isNow" [class.activity-day-tick]="stack.point.tick === 'day'"
-              [class.activity-hour-tick]="stack.point.tick === 'hour'">
-              @if (stack.point.tick === 'day') {
-                <span class="activity-date">{{ stack.point.day + 'T00:00:00Z' | date:'d MMM':'UTC':'en-US' }}@if (stack.point.time === '06:00') { · 06 }</span>
-              } @else if (stack.point.tick === 'hour') {
+            <th scope="col" [class.activity-now]="stack.point.isNow" [class.activity-day-tick]="stack.startsDay"
+              [class.activity-hour-tick]="stack.point.showHourLabel">
+              @if (stack.point.showHourLabel) {
                 <span class="activity-hour">{{ stack.point.time }}</span>
               }
             </th>
+          }
+          <td class="activity-edge-space" aria-hidden="true"></td>
+        </tr>
+        <tr class="activity-date-row">
+          <th class="activity-heading" scope="row">Date</th>
+          <td aria-hidden="true"></td>
+          <td class="activity-edge-space" aria-hidden="true"></td>
+          @for (day of data.days; track day.day) {
+            @if (day.gapBefore) {
+              <td class="activity-day-gap" aria-hidden="true"></td>
+            }
+            <td class="activity-date-cell activity-day-tick" [attr.colspan]="day.snapshotCount">
+              <span class="activity-date">{{ day.day + 'T00:00:00Z' | date:'d MMM':'UTC':'en-US' }}</span>
+            </td>
           }
           <td class="activity-edge-space" aria-hidden="true"></td>
         </tr>

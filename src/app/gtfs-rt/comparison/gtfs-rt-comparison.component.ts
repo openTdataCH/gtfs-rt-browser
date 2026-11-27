@@ -8,7 +8,7 @@ interface ActivityPoint {
   readonly realtime: number | undefined;
   readonly scheduled: number | undefined;
   readonly isNow: boolean;
-  readonly tick: 'day' | 'hour' | undefined;
+  readonly showHourLabel: boolean;
 }
 
 interface ActivityTooltip {
@@ -68,13 +68,8 @@ export class GtfsRtComparisonComponent {
       }
     }
 
-    let tick: ActivityPoint['tick'] = 'day';
-    const previous = points[index - 1];
-    if (previous?.day === day) {
-      tick = 'hour';
-    }
     points.splice(index, replaceCount, {
-      day, time, realtime: this.realtime(), scheduled: this.scheduled(), isNow: true, tick
+      day, time, realtime: this.realtime(), scheduled: this.scheduled(), isNow: true, showHourLabel: true
     });
     return points;
   });
@@ -98,17 +93,23 @@ export class GtfsRtComparisonComponent {
   protected readonly chart = computed(() => {
     const maximum = this.axisMaximum();
     const addDayGaps = !this.showAllHours();
+    const days: { day: string; snapshotCount: number; gapBefore: boolean }[] = [];
     let gapCount = 0;
-    const snapshots = this.points().map((point, index, points) => {
+    const snapshots = this.points().map(point => {
+      const lastDay = days.at(-1);
+      let startsDay = false;
       let gapBefore = false;
-      if (addDayGaps) {
-        const previous = points[index - 1];
-        if (previous !== undefined) {
-          gapBefore = previous.day !== point.day;
+      if (lastDay?.day === point.day) {
+        lastDay.snapshotCount += 1;
+      } else {
+        startsDay = true;
+        if (lastDay !== undefined) {
+          gapBefore = addDayGaps;
         }
-      }
-      if (gapBefore) {
-        gapCount += 1;
+        days.push({ day: point.day, snapshotCount: 1, gapBefore });
+        if (gapBefore) {
+          gapCount += 1;
+        }
       }
 
       let realtimeHeight = 0;
@@ -133,9 +134,9 @@ export class GtfsRtComparisonComponent {
         heading = `Selected · ${heading}`;
       }
       const description = `${heading}\nActive GTFS-RT messages: ${realtimeLabel}\nActive GTFS-S trips: ${scheduledLabel}\nCoverage: ${coverage}`;
-      return { point, realtimeHeight, scheduledHeight, description, gapBefore };
+      return { point, realtimeHeight, scheduledHeight, description, startsDay, gapBefore };
     });
-    return { snapshots, gapCount };
+    return { snapshots, days, gapCount };
   });
 
   constructor() {
@@ -307,19 +308,13 @@ function reportMonthPoints(
         realtime = countTrips(realtimeByAgency, agencyId);
       }
 
-      let tick: ActivityPoint['tick'] = undefined;
-      if (hour === firstHour) {
-        tick = 'day';
-      } else if (hour % 6 === 0) {
-        tick = 'hour';
-      }
       points.push({
         day,
         time: `${hourLabel}:00`,
         realtime,
         scheduled: countTrips(staticSnapshots?.[snapshotKey], agencyId),
         isNow: false,
-        tick
+        showHourLabel: [6, 12, 18].includes(hour)
       });
     }
   }
