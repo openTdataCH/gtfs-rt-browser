@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, ElementRef, LOCALE_ID, computed, effect, inject, input, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, LOCALE_ID, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import type { GtfsRtStaticMonthlyReportDto } from '../dto/monthly-report.dto';
 
 interface ActivityPoint {
@@ -8,6 +8,14 @@ interface ActivityPoint {
   readonly realtime: number | undefined;
   readonly scheduled: number | undefined;
   readonly isNow: boolean;
+}
+
+interface ActivityTooltip {
+  readonly description: string;
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly below: boolean;
 }
 
 @Component({
@@ -29,6 +37,7 @@ export class GtfsRtComparisonComponent {
   private readonly locale = inject(LOCALE_ID);
   private readonly numberFormat = new Intl.NumberFormat(this.locale);
   private readonly percentFormat = new Intl.NumberFormat(this.locale, { style: 'percent', maximumFractionDigits: 1 });
+  protected readonly tooltip = signal<ActivityTooltip | undefined>(undefined);
 
   private readonly history = computed(() => {
     const roundedTime = new Date(`${this.day()}T${this.time()}:00Z`);
@@ -134,6 +143,13 @@ export class GtfsRtComparisonComponent {
   });
 
   constructor() {
+    const dismissTooltip = () => this.hideTooltip();
+    window.addEventListener('scroll', dismissTooltip, true);
+    window.addEventListener('resize', dismissTooltip);
+    inject(DestroyRef).onDestroy(() => {
+      window.removeEventListener('scroll', dismissTooltip, true);
+      window.removeEventListener('resize', dismissTooltip);
+    });
     effect(onCleanup => {
       this.history();
       const scroller = this.scroller()?.nativeElement;
@@ -145,6 +161,35 @@ export class GtfsRtComparisonComponent {
       });
       onCleanup(() => window.cancelAnimationFrame(frame));
     });
+  }
+
+  protected showTooltip(event: Event, description: string): void {
+    const target = event.currentTarget;
+    if (!(target instanceof HTMLElement)) {
+      return;
+    }
+    const bounds = target.getBoundingClientRect();
+    const viewportWidth = document.documentElement.clientWidth;
+    const margin = 8;
+    const width = Math.min(240, viewportWidth - 2 * margin);
+    const center = (bounds.left + bounds.right) / 2;
+    const left = Math.min(Math.max(margin, center - width / 2), viewportWidth - width - margin);
+    const below = bounds.top < 120;
+    let top = bounds.top - margin;
+    if (below) {
+      top = bounds.bottom + margin;
+    }
+    this.tooltip.set({ description, left, top, width, below });
+  }
+
+  protected hideHoveredTooltip(event: PointerEvent): void {
+    if (event.currentTarget !== document.activeElement) {
+      this.hideTooltip();
+    }
+  }
+
+  protected hideTooltip(): void {
+    this.tooltip.set(undefined);
   }
 
   private countLabel(count: number | undefined): string {

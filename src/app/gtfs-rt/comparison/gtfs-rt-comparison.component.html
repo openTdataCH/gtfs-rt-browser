@@ -13,18 +13,21 @@
         <col class="activity-snapshot-column" [attr.span]="snapshots.length">
       </colgroup>
       <thead>
-        <tr class="activity-plot-row" aria-hidden="true">
-          <td class="activity-heading">
+        <tr class="activity-plot-row">
+          <td class="activity-heading" aria-hidden="true">
             <div class="activity-scale">
               <span>{{ axisMaximum() | number }}</span>
               <span>{{ axisMaximum() / 2 | number }}</span>
               <span>0</span>
             </div>
           </td>
-          <td></td>
+          <td aria-hidden="true"></td>
           @for (stack of snapshots; track stack.point.day + stack.point.time) {
             <td [class.activity-now]="stack.point.isNow">
-              <div class="activity-bars" [title]="stack.description">
+              <div class="activity-bars" role="img" [attr.aria-label]="stack.description"
+                [attr.tabindex]="stack.point.isNow ? 0 : null"
+                (pointerenter)="showTooltip($event, stack.description)" (pointerleave)="hideHoveredTooltip($event)"
+                (focus)="showTooltip($event, stack.description)" (blur)="hideTooltip()" (keydown.escape)="hideTooltip()">
                 <div class="activity-stack">
                   @if (stack.point.scheduled !== undefined) {
                     <span class="activity-bar scheduled" [style.height.%]="stack.scheduledHeight"></span>
@@ -80,4 +83,8 @@
       </tbody>
     </table>
   </div>
+  @if (tooltip(); as item) {
+    <div class="activity-tooltip" [class.activity-tooltip-below]="item.below" aria-hidden="true"
+      [style.left.px]="item.left" [style.top.px]="item.top" [style.width.px]="item.width">{{ item.description }}</div>
+  }
 </figure>
