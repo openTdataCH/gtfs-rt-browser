@@ -1,6 +1,6 @@
 :host { display: block; min-width: 0; }
 .activity { --plot-height: 3.75rem; margin: 0; }
-.activity-legend { display: flex; flex-wrap: wrap; gap: .15rem .85rem; margin: 0 var(--activity-legend-end, 0) .4rem 0; font-size: .75rem; }
+.activity-legend { display: flex; flex-wrap: wrap; gap: .15rem .85rem; margin-bottom: .4rem; font-size: .75rem; }
 .activity-legend > span { display: inline-flex; align-items: center; gap: .35rem; }
 .activity-swatch { width: .65rem; height: .65rem; border-radius: .12rem; }
 .realtime { background: #2468a4; }

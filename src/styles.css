@@ -17,14 +17,15 @@ button, input, select { font: inherit; }
 .timeline-now-row { display: flex; gap: .2rem; }
 .timeline-now-reset { flex: 0 0 auto; padding: 0 .35rem; font-size: 1rem; line-height: 1; }
 .timeline-now-input.timeline-now-invalid { border-color: #dc3545; }
-.timeline-activity { display: flex; gap: .75rem; padding-block: .5rem; }
-.timeline-now-section { border-right: 1px solid #dee2e6; }
-.timeline-activity app-gtfs-rt-comparison { flex: 1 1 0; --activity-legend-end: 7rem; }
-.workspace-map app-gtfs-rt-comparison { --activity-legend-end: 0; }
+.timeline-now-section {
+  display: flex; flex-direction: column; gap: .25rem;
+  padding-inline-end: .75rem; border-inline-end: 1px solid #dee2e6;
+}
+.timeline-shared-filters { padding-block: .5rem; padding-inline: 1rem 8rem; }
+.workspace-map .timeline-shared-filters { padding-inline-end: 1rem; }
 @media (max-width: 991.98px) {
-  .timeline-activity { padding-top: 2rem; }
-  .workspace-map .timeline-activity { padding-top: .5rem; }
-  .timeline-activity app-gtfs-rt-comparison { --activity-legend-end: 0; }
+  .timeline-shared-filters { padding-top: 2rem; padding-inline-end: 1rem; }
+  .workspace-map .timeline-shared-filters { padding-top: .5rem; }
 }
 .service-calendar-scroll { display: flex; gap: .75rem; overflow-x: auto; padding-bottom: .4rem; scroll-snap-type: x mandatory; }
 .service-month { flex: 0 0 15rem; padding: .5rem; border: 1px solid #dee2e6; border-radius: .4rem; scroll-snap-align: start; }
