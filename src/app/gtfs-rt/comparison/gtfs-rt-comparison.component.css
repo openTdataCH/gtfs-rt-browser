@@ -2,7 +2,7 @@
 .activity {
   --plot-height: clamp(4.75rem, 11dvh, 7rem);
   --heading-width: 3.5rem; --snapshot-width: .75rem;
-  --edge-space: 3rem;
+  --edge-space: 3rem; --day-gap: .5rem;
   margin: 0;
 }
 .activity-legend { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .85rem; margin-bottom: .4rem; font-size: .8125rem; }
@@ -12,7 +12,8 @@
 .scheduled { background: #8395ab; }
 .activity-scroll { overflow-x: auto; scrollbar-width: thin; scroll-padding-inline-start: var(--heading-width); }
 .activity-table {
-  width: max(100%, calc(var(--heading-width) + var(--snapshot-count) * var(--snapshot-width) + 2 * var(--edge-space)));
+  width: max(100%, calc(var(--heading-width) + var(--snapshot-count) * var(--snapshot-width)
+    + var(--day-gap-count) * var(--day-gap) + 2 * var(--edge-space)));
   table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
@@ -33,6 +34,7 @@
 }
 .activity-snapshot-cell { width: var(--snapshot-width); }
 .activity-edge-space { width: var(--edge-space); }
+.activity-day-gap { width: var(--day-gap); }
 .activity-scale {
   display: flex; flex-direction: column; justify-content: space-between;
   height: var(--plot-height); padding-right: .45rem; text-align: right; font-size: .75rem; line-height: 1;

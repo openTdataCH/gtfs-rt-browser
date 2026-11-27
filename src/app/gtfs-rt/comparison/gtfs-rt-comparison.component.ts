@@ -40,11 +40,13 @@ export class GtfsRtComparisonComponent {
   private readonly numberFormat = new Intl.NumberFormat(this.locale);
   private readonly percentFormat = new Intl.NumberFormat(this.locale, { style: 'percent', maximumFractionDigits: 1 });
   protected readonly tooltip = signal<ActivityTooltip | undefined>(undefined);
+  protected readonly showAllHours = signal(false);
 
   private readonly reportedPoints = computed(() => {
     const agencyId = this.agencyId();
+    const showAllHours = this.showAllHours();
     const months = Array.from(this.reports().entries()).sort(([left], [right]) => left.localeCompare(right));
-    const points = months.flatMap(([month, report]) => reportMonthPoints(month, report, agencyId));
+    const points = months.flatMap(([month, report]) => reportMonthPoints(month, report, agencyId, showAllHours));
     return points;
   });
 
@@ -93,9 +95,22 @@ export class GtfsRtComparisonComponent {
     return maximum;
   });
 
-  protected readonly stacks = computed(() => {
+  protected readonly chart = computed(() => {
     const maximum = this.axisMaximum();
-    return this.points().map(point => {
+    const addDayGaps = !this.showAllHours();
+    let gapCount = 0;
+    const snapshots = this.points().map((point, index, points) => {
+      let gapBefore = false;
+      if (addDayGaps) {
+        const previous = points[index - 1];
+        if (previous !== undefined) {
+          gapBefore = previous.day !== point.day;
+        }
+      }
+      if (gapBefore) {
+        gapCount += 1;
+      }
+
       let realtimeHeight = 0;
       let scheduledHeight = 0;
       if (point.realtime !== undefined) {
@@ -118,8 +133,9 @@ export class GtfsRtComparisonComponent {
         heading = `Selected · ${heading}`;
       }
       const description = `${heading}\nActive GTFS-RT messages: ${realtimeLabel}\nActive GTFS-S trips: ${scheduledLabel}\nCoverage: ${coverage}`;
-      return { point, realtimeHeight, scheduledHeight, description };
+      return { point, realtimeHeight, scheduledHeight, description, gapBefore };
     });
+    return { snapshots, gapCount };
   });
 
   constructor() {
@@ -175,7 +191,10 @@ export class GtfsRtComparisonComponent {
       return;
     }
     const cell = currentBar.parentElement;
-    const adjacent = direction === -1 ? cell?.previousElementSibling : cell?.nextElementSibling;
+    let adjacent = direction === -1 ? cell?.previousElementSibling : cell?.nextElementSibling;
+    if (adjacent?.classList.contains('activity-day-gap')) {
+      adjacent = direction === -1 ? adjacent.previousElementSibling : adjacent.nextElementSibling;
+    }
     const bar = adjacent?.querySelector<HTMLElement>('.activity-bars');
     if (!bar) {
       return;
@@ -247,13 +266,17 @@ export class GtfsRtComparisonComponent {
   }
 }
 
-function reportMonthPoints(month: string, report: GtfsRtStaticMonthlyReportDto, agencyId: string): ActivityPoint[] {
+function reportMonthPoints(
+  month: string, report: GtfsRtStaticMonthlyReportDto, agencyId: string, showAllHours: boolean
+): ActivityPoint[] {
   const points: ActivityPoint[] = [];
   const reportDays = report.report_days;
   if (!reportDays) {
     return points;
   }
 
+  const firstHour = showAllHours ? 0 : 6;
+  const endHour = showAllHours ? 23 : 20;
   for (const dayKey of Object.keys(reportDays).sort()) {
     const day = `${month}-${dayKey}`;
     const date = new Date(`${day}T00:00:00Z`);
@@ -269,11 +292,11 @@ function reportMonthPoints(month: string, report: GtfsRtStaticMonthlyReportDto, 
     if (lastHourKey === undefined) {
       continue;
     }
-    const lastHour = Number(lastHourKey.slice(0, 2));
+    const lastHour = Math.min(Number(lastHourKey.slice(0, 2)), endHour);
     const realtimeSnapshots = report.gtfs_rt_active_by_agency?.[dayKey];
     const staticSnapshots = report.trips_active_by_agency?.[dayKey];
 
-    for (let hour = 0; hour <= lastHour; hour++) {
+    for (let hour = firstHour; hour <= lastHour; hour++) {
       const hourLabel = String(hour).padStart(2, '0');
       const snapshotKey = `${hourLabel}00`;
       const realtimeByAgency = realtimeSnapshots?.[snapshotKey];
@@ -285,7 +308,7 @@ function reportMonthPoints(month: string, report: GtfsRtStaticMonthlyReportDto, 
       }
 
       let tick: ActivityPoint['tick'] = undefined;
-      if (hour === 0) {
+      if (hour === firstHour) {
         tick = 'day';
       } else if (hour % 6 === 0) {
         tick = 'hour';
