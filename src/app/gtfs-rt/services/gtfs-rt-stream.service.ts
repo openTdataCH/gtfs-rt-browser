@@ -6,6 +6,7 @@ import { TripUpdate } from '../models';
 import type { ShapesGraphMappings } from '../../map/shapes-graph';
 
 export type GtfsRtStreamEvent =
+  | { type: 'initial-lookups-ready' }
   | { type: 'agency-lookup'; agenciesById: ReadonlyMap<string, AgencyJSON>; organisationsByAgencyId: ReadonlyMap<string, BusinessOrganisationDto> }
   | { type: 'shapes-graph'; mappings: ShapesGraphMappings; agencyEdgeIds: ReadonlyMap<string, readonly number[]> }
   | { type: 'shapes-graph-error'; message: string }
@@ -20,6 +21,7 @@ export type GtfsRtStreamEvent =
   | { type: 'stops-error'; message: string };
 
 type WorkerResponse =
+  | { type: 'initial-lookups-ready' }
   | { type: 'agency-lookup'; agenciesById: Map<string, AgencyJSON>; organisationsByAgencyId: Map<string, BusinessOrganisationDto> }
   | { type: 'shapes-graph'; mappings: ShapesGraphMappings; agencyEdgeIds: Map<string, number[]> }
   | { type: 'shapes-graph-error'; message: string }

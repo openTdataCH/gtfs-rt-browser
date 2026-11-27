@@ -48,7 +48,9 @@ async function parseFeed(url: string): Promise<void> {
       goRealtime: goRealtime.bySboid.size
     });
 
-    const response = await fetch(url);
+    const feedRequest = fetch(url);
+    postMessage({ type: 'initial-lookups-ready' });
+    const response = await feedRequest;
     if (!response.ok) throw new Error(`Feed request failed: ${response.status} ${response.statusText}`);
     const { feed, feedVersion: headerFeedVersion, originalTripIds } = await decodeFeed(response);
     const feedTimestamp = readRequiredFeedTimestamp(feed.header);

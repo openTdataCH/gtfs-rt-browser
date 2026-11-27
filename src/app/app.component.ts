@@ -11,6 +11,7 @@ import { resultShapeEdgeIds, type ShapesGraphMappings } from './map/shapes-graph
 import { BusinessOrganisationDto, FeedMetadataDto } from './gtfs-rt/dto';
 import { StopTimeUpdate, TripUpdate } from './gtfs-rt/models';
 import { GtfsRtStreamService } from './gtfs-rt/services';
+import { GtfsRtMonthlyReportService } from './gtfs-rt/services/gtfs-rt-monthly-report.service';
 import { extendedRouteTypeLabel } from './gtfs-static/route-types';
 import { AgencyJSON, CalendarJSON, GtfsDayTripTimelineRow, RouteJSON, StopJSON, TripDetailResponseJSON } from './gtfs-static/dto';
 import { GtfsStaticService } from './gtfs-static/gtfs-static.service';
@@ -90,6 +91,7 @@ interface ServiceCalendarMonth {
 })
 export class AppComponent {
   private readonly stream = inject(GtfsRtStreamService);
+  private readonly monthlyReports = inject(GtfsRtMonthlyReportService);
   private readonly gtfsStatic = inject(GtfsStaticService);
   private readonly location = inject(Location);
   private readonly destroyRef = inject(DestroyRef);
@@ -103,6 +105,7 @@ export class AppComponent {
   private readonly feedSource = feedSourceFromQuery(window.location.search);
   private pendingAgency = this.initialQuery.get('agency')?.trim() || undefined;
   private feedSubscription?: Subscription;
+  private monthlyReportController?: AbortController;
   private filterResetTimer?: number;
   private startedAt = 0;
 
@@ -557,6 +560,7 @@ export class AppComponent {
     }, 1_000);
     this.destroyRef.onDestroy(() => window.clearInterval(clock));
     this.destroyRef.onDestroy(() => window.clearTimeout(this.filterResetTimer));
+    this.destroyRef.onDestroy(() => this.monthlyReportController?.abort());
     const navigation = this.location.subscribe(() => this.restoreView());
     this.destroyRef.onDestroy(() => navigation.unsubscribe());
     effect(() => {
@@ -603,6 +607,8 @@ export class AppComponent {
 
   protected parseFeed(): void {
     this.feedSubscription?.unsubscribe();
+    this.monthlyReportController?.abort();
+    this.monthlyReportController = undefined;
     this.items.set([]); this.selectedId.set(undefined); this.metadata.set(undefined);
     this.timelineStatus.set('loading'); this.timelineError.set(undefined);
     this.staticTripCountsByAgency.set(new Map());
@@ -624,6 +630,11 @@ export class AppComponent {
     this.parseState.set(emptyParseState('loading'));
     this.feedSubscription = this.stream.streamTripUpdates(this.feedUrl()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (event) => {
+        if (event.type === 'initial-lookups-ready') {
+          const controller = new AbortController();
+          this.monthlyReportController = controller;
+          this.monthlyReports.loadRecentReports(controller.signal);
+        }
         if (event.type === 'agency-lookup') {
           this.agenciesById.set(event.agenciesById);
           this.organisationsByAgencyId.set(event.organisationsByAgencyId);
