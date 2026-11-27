@@ -20,6 +20,7 @@ const TIMELINE_CELL_WIDTH = 100;
 const TIMELINE_LEAD_MINUTES = 60;
 const TIMELINE_START_MINUTES = 3 * 60;
 const TIMELINE_END_MINUTES = 27 * 60;
+const NOW_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 type TripView = 'timeline' | 'map' | 'errors';
 
@@ -124,7 +125,7 @@ export class AppComponent {
     const now = this.feedNow();
     return now === undefined ? undefined : Math.round((now.getTime() - this.browserNow()) / 60_000);
   });
-  protected readonly nowTime = signal(localTimeLabel(Date.now()));
+  protected readonly nowTime = signal(this.readNowTime(this.browserNow()));
   protected readonly nowTimeDraft = signal(this.nowTime());
   protected readonly nowTimeInvalid = signal(false);
   protected readonly nowDayMinute = computed(() => {
@@ -164,6 +165,7 @@ export class AppComponent {
   protected readonly filtersExpanded = signal(false);
   protected readonly timelineControlsExpanded = signal(window.matchMedia('(min-width: 768px)').matches);
   protected readonly activeView = signal<TripView>(this.viewFromLocation());
+  protected readonly homeHref = this.location.prepareExternalUrl('/');
   protected readonly timelineHref = computed(() => this.location.prepareExternalUrl('/' + this.query()));
   protected readonly mapHref = computed(() => this.location.prepareExternalUrl('/map' + this.query()));
 
@@ -703,19 +705,31 @@ export class AppComponent {
     this.activeView.set(view);
     if (view === 'timeline') this.positionTimelineAtNow();
   }
-  private viewFromLocation(): TripView {
-    if (this.location.path().split('?')[0] === '/map') return 'map';
-    return window.history.state?.tripView === 'errors' ? 'errors' : 'timeline';
+  private viewFromLocation(restoreHistory = false): TripView {
+    const path = this.location.path().split('?')[0];
+    if (path === '/map') {
+      return 'map';
+    }
+    if (restoreHistory) {
+      if (window.history.state?.tripView === 'errors') {
+        return 'errors';
+      }
+    }
+    return 'timeline';
   }
   private restoreView(): void {
-    this.setView(this.viewFromLocation());
+    this.setView(this.viewFromLocation(true));
     const search = window.location.search;
     if (search === this.query()) return;
 
     const params = new URLSearchParams(search);
-    const previousAgency = new URLSearchParams(this.query()).get('agency');
+    const previousParams = new URLSearchParams(this.query());
+    const previousAgency = previousParams.get('agency');
     const agency = params.get('agency');
     this.query.set(search);
+    if (params.get('time') !== previousParams.get('time')) {
+      this.syncNowTimeFromUrl();
+    }
     this.searchTerm.set(params.get('q') ?? '');
     this.routeTypeFilter.set(routeTypeFromQuery(params.get('route_type')));
     this.relationshipFilter.set(statusFromQuery(params.get('status')));
@@ -732,9 +746,26 @@ export class AppComponent {
   }
   protected trackById(_index: number, item: TripUpdate): string { return item.id; }
   protected resetNowTime(): void {
+    this.setQueryParam('time', '');
+    this.syncNowTimeFromUrl();
+  }
+  private readNowTime(timestamp: number): string {
+    const params = new URLSearchParams(this.query());
+    const time = params.get('time');
+    if (time !== null) {
+      const value = normalizeNowTime(time);
+      if (value !== undefined) {
+        return value;
+      }
+    }
+    return localTimeLabel(timestamp);
+  }
+  private syncNowTimeFromUrl(): void {
     const now = Date.now();
     this.browserNow.set(now);
-    const value = localTimeLabel(now);
+    this.setNowTime(this.readNowTime(now));
+  }
+  private setNowTime(value: string): void {
     this.nowTime.set(value);
     this.nowTimeDraft.set(value);
     this.nowTimeInvalid.set(false);
@@ -746,23 +777,21 @@ export class AppComponent {
   }
   protected commitNowTime(event: Event): void {
     event.preventDefault();
-    const value = this.nowTimeDraft().trim();
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) {
+    const value = normalizeNowTime(this.nowTimeDraft());
+    if (value === undefined) {
       this.nowTimeInvalid.set(true);
       return;
     }
-    this.nowTimeInvalid.set(false);
-    this.nowTimeDraft.set(value);
-    this.nowTime.set(value);
-    this.positionTimelineAtNow();
+    this.setQueryParam('time', value.replace(':', ''));
+    this.setNowTime(value);
   }
   protected adjustNowTime(deltaMinutes: number): void {
     const minutes = (this.nowDayMinute() + deltaMinutes + 1_440) % 1_440;
-    const value = `${Math.floor(minutes / 60).toString().padStart(2, '0')}:${(minutes % 60).toString().padStart(2, '0')}`;
-    this.nowTime.set(value);
-    this.nowTimeDraft.set(value);
-    this.nowTimeInvalid.set(false);
-    this.positionTimelineAtNow();
+    const hoursLabel = Math.floor(minutes / 60).toString().padStart(2, '0');
+    const minutesLabel = (minutes % 60).toString().padStart(2, '0');
+    const value = `${hoursLabel}:${minutesLabel}`;
+    this.setQueryParam('time', hoursLabel + minutesLabel);
+    this.setNowTime(value);
   }
   protected updateSearch(event: Event): void {
     const value = (event.target as HTMLInputElement).value;
@@ -839,7 +868,7 @@ export class AppComponent {
     this.resetListAfterFilterChange();
   }
   private resetListAfterFilterChange(): void {
-    this.resetNowTime();
+    this.syncNowTimeFromUrl();
     window.clearTimeout(this.filterResetTimer);
     this.filterResetTimer = window.setTimeout(() => {
       const first = this.activeView() !== 'errors' && this.groupByRouteShortName() && this.canGroupByRouteShortName()
@@ -1218,6 +1247,19 @@ function emptyParseState(status: ParseState['status']): ParseState {
 function localTimeLabel(timestamp: number): string {
   const now = new Date(timestamp);
   return `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
+}
+
+function normalizeNowTime(input: string): string | undefined {
+  let time = input.trim();
+  if (/^\d{4}$/.test(time)) {
+    const hours = time.slice(0, 2);
+    const minutes = time.slice(2);
+    time = `${hours}:${minutes}`;
+  }
+  if (!NOW_TIME_PATTERN.test(time)) {
+    return undefined;
+  }
+  return time;
 }
 
 function formatBuildTime(timestamp: string): string {
