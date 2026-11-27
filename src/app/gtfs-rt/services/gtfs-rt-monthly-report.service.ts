@@ -2,9 +2,11 @@ import { Injectable } from '@angular/core';
 import { APP_URLS } from '../../config';
 import type { GtfsRtStaticMonthlyReportDto } from '../dto/monthly-report.dto';
 
+type MonthlyReportHandler = (month: string, report: GtfsRtStaticMonthlyReportDto) => void;
+
 @Injectable({ providedIn: 'root' })
 export class GtfsRtMonthlyReportService {
-  public loadRecentReports(signal: AbortSignal): void {
+  public loadRecentReports(signal: AbortSignal, onReport: MonthlyReportHandler): void {
     const swissDate = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Europe/Zurich', year: 'numeric', month: '2-digit'
     }).formatToParts(new Date());
@@ -13,11 +15,11 @@ export class GtfsRtMonthlyReportService {
     const currentMonth = new Date(Date.UTC(year, month - 1, 1));
     const previousMonth = new Date(Date.UTC(year, month - 2, 1));
 
-    void this.loadReport(currentMonth, signal);
-    void this.loadReport(previousMonth, signal);
+    void this.loadReport(currentMonth, signal, onReport);
+    void this.loadReport(previousMonth, signal, onReport);
   }
 
-  private async loadReport(date: Date, signal: AbortSignal): Promise<void> {
+  private async loadReport(date: Date, signal: AbortSignal, onReport: MonthlyReportHandler): Promise<void> {
     const year = date.getUTCFullYear();
     const month = String(date.getUTCMonth() + 1).padStart(2, '0');
     const reportMonth = `${year}-${month}`;
@@ -32,8 +34,12 @@ export class GtfsRtMonthlyReportService {
         throw new Error('HTTP 204 No Content');
       }
       const report: GtfsRtStaticMonthlyReportDto | null = await response.json();
+      if (signal.aborted) {
+        return;
+      }
       if (report !== null) {
         console.info(`GTFS-RT static monthly report for ${reportMonth}`, report);
+        onReport(reportMonth, report);
       }
     } catch (error) {
       if (!signal.aborted) {
