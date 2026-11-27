@@ -71,8 +71,7 @@
             <span>{{ timelineControlsExpanded() ? 'Hide controls' : 'Show controls' }}</span>
           </button>
           <div id="timeline-controls" class="timeline-controls" [class.controls-collapsed]="!timelineControlsExpanded()">
-          <div class="timeline-summary small text-secondary border-bottom bg-white px-3 py-2">
-            <div class="timeline-summary-main">
+          <div class="timeline-activity small text-secondary border-bottom bg-white px-3">
               <section class="timeline-summary-section timeline-now-section" aria-label="Timeline time">
                 <label class="timeline-section-heading" for="timeline-now-time">Now</label>
                 <div class="timeline-now-control">
@@ -91,26 +90,11 @@
                   </div>
                 </div>
               </section>
-              <section class="timeline-summary-section" aria-label="All GTFS-RT messages">
-                <span class="timeline-section-heading">GTFS-RT messages · all</span>
-                <span class="timeline-stat-values">
-                  <strong>@if (activeTripCount() !== undefined) { {{ activeTripCount() | number }} } @else { — }</strong> active now
-                  <span aria-hidden="true">/</span> <strong>{{ metadata()!.tripUpdateCount | number }}</strong> total
-                </span>
-              </section>
-              <section class="timeline-summary-section" aria-label="All GTFS-S day trips">
-                <span class="timeline-section-heading">GTFS-S day trips · all
-                  @if (staticTripTotal() === undefined && timelineStatus() === 'loading') {
-                    <span class="spinner-border spinner-border-sm ms-1" role="status" aria-label="Loading GTFS-S trips"></span>
-                  }
-                </span>
-                <span class="timeline-stat-values">
-                  <strong>@if (staticTripActive() !== undefined) { {{ staticTripActive() | number }} } @else { — }</strong> active now
-                  <span aria-hidden="true">/</span>
-                  <strong>@if (staticTripTotal() !== undefined) { {{ staticTripTotal() | number }} } @else { — }</strong> total
-                </span>
-              </section>
-            </div>
+              @if (timelineControlsExpanded()) {
+                <app-trip-activity-chart [reports]="monthlyActivityReports()" [day]="metadata()!.feedDay"
+                  [time]="nowTime()" [agencyId]="agencyFilter()" [realtime]="activeRealtimeMessages()"
+                  [scheduled]="activeStaticTrips()" />
+              }
           </div>
           <div class="timeline-shared-filters border-bottom bg-white px-3 py-2" aria-label="GTFS-RT and GTFS-S filters">
             <div class="agency-filter input-group input-group-sm">

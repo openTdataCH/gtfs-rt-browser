@@ -4,11 +4,13 @@ import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, e
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription } from 'rxjs';
 import type { Position } from 'geojson';
+import { TripActivityChartComponent } from './activity-chart/trip-activity-chart.component';
 import { APP_URLS } from './config';
 import { MapComponent } from './map/map.component';
 import type { TripPositionUpdate } from './map/trip-position';
 import { resultShapeEdgeIds, type ShapesGraphMappings } from './map/shapes-graph';
 import { BusinessOrganisationDto, FeedMetadataDto } from './gtfs-rt/dto';
+import type { GtfsRtStaticMonthlyReportDto } from './gtfs-rt/dto/monthly-report.dto';
 import { StopTimeUpdate, TripUpdate } from './gtfs-rt/models';
 import { GtfsRtStreamService } from './gtfs-rt/services';
 import { GtfsRtMonthlyReportService } from './gtfs-rt/services/gtfs-rt-monthly-report.service';
@@ -84,7 +86,7 @@ interface ServiceCalendarMonth {
 
 @Component({
   selector: 'app-root',
-  imports: [ScrollingModule, DatePipe, DecimalPipe, MapComponent],
+  imports: [ScrollingModule, DatePipe, DecimalPipe, MapComponent, TripActivityChartComponent],
   templateUrl: './app.component.html',
   styleUrl: './app.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -141,6 +143,7 @@ export class AppComponent {
   protected readonly timelineError = signal<string | undefined>(undefined);
   protected readonly staticTripCountsByAgency = signal<ReadonlyMap<string, number>>(new Map());
   protected readonly staticTripTimeRangesByAgency = signal<ReadonlyMap<string, readonly number[]>>(new Map());
+  protected readonly monthlyActivityReports = signal<ReadonlyMap<string, GtfsRtStaticMonthlyReportDto>>(new Map());
   protected readonly staticOnlyTripsByAgency = signal<ReadonlyMap<string, readonly GtfsDayTripTimelineRow[]>>(new Map());
   protected readonly staticOnlyRoutesByRowid = signal<ReadonlyMap<number, RouteJSON>>(new Map());
   protected readonly stopsById = signal<ReadonlyMap<string, StopJSON>>(new Map());
@@ -213,9 +216,24 @@ export class AppComponent {
     return [...realtime, ...staticOnly].sort((left, right) =>
       (left.departureDayMinutes ?? Infinity) - (right.departureDayMinutes ?? Infinity));
   });
-  protected readonly activeTripCount = computed(() => this.timelineStatus() === 'ready'
-    ? this.items().filter((item) => this.isActiveAtNow(item)).length
-    : undefined);
+  protected readonly activeRealtimeMessages = computed(() => {
+    if (this.timelineStatus() !== 'ready') {
+      return undefined;
+    }
+    const agencyId = this.agencyFilter();
+    let count = 0;
+    for (const item of this.items()) {
+      if (agencyId !== '') {
+        if (item.agencyId !== agencyId) {
+          continue;
+        }
+      }
+      if (this.isActiveAtNow(item)) {
+        count += 1;
+      }
+    }
+    return count;
+  });
   protected readonly staticTripTotal = computed(() => {
     const countsByAgency = this.staticTripCountsByAgency();
     if (!countsByAgency.size) return undefined;
@@ -235,19 +253,27 @@ export class AppComponent {
     }
     return activeByAgency;
   });
-  protected readonly staticTripActive = computed(() => {
+  protected readonly activeStaticTrips = computed(() => {
     const activeByAgency = this.staticActiveTripsByAgency();
-    return activeByAgency === undefined ? undefined
-      : [...activeByAgency.values()].reduce((total, count) => total + count, 0);
+    if (activeByAgency === undefined) {
+      return undefined;
+    }
+    const agencyId = this.agencyFilter();
+    if (agencyId !== '') {
+      return activeByAgency.get(agencyId) ?? 0;
+    }
+    let total = 0;
+    for (const count of activeByAgency.values()) {
+      total += count;
+    }
+    return total;
   });
   protected readonly staticTripFiltered = computed(() => {
     const total = this.staticTripTotal();
     if (total === undefined) return undefined;
     const selectedAgency = this.agencyFilter();
     if (this.activeTripsOnly()) {
-      const activeByAgency = this.staticActiveTripsByAgency();
-      if (!activeByAgency) return undefined;
-      return selectedAgency ? activeByAgency.get(selectedAgency) ?? 0 : this.staticTripActive();
+      return this.activeStaticTrips();
     }
     return selectedAgency ? this.staticTripCountsByAgency().get(selectedAgency) ?? 0 : total;
   });
@@ -609,6 +635,7 @@ export class AppComponent {
     this.feedSubscription?.unsubscribe();
     this.monthlyReportController?.abort();
     this.monthlyReportController = undefined;
+    this.monthlyActivityReports.set(new Map());
     this.items.set([]); this.selectedId.set(undefined); this.metadata.set(undefined);
     this.timelineStatus.set('loading'); this.timelineError.set(undefined);
     this.staticTripCountsByAgency.set(new Map());
@@ -633,7 +660,13 @@ export class AppComponent {
         if (event.type === 'initial-lookups-ready') {
           const controller = new AbortController();
           this.monthlyReportController = controller;
-          this.monthlyReports.loadRecentReports(controller.signal);
+          this.monthlyReports.loadRecentReports(controller.signal, (month, report) => {
+            this.monthlyActivityReports.update(reports => {
+              const updatedReports = new Map(reports);
+              updatedReports.set(month, report);
+              return updatedReports;
+            });
+          });
         }
         if (event.type === 'agency-lookup') {
           this.agenciesById.set(event.agenciesById);
