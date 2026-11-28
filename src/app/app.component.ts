@@ -43,6 +43,7 @@ interface AppBuildInfo {
 interface FeedSource {
   readonly url: string;
   readonly error?: string;
+  readonly snapshotTime?: string;
 }
 
 interface TimelineRow {
@@ -689,7 +690,14 @@ export class AppComponent {
         }
         if (event.type === 'metadata') {
           this.metadata.set(event.metadata);
-          this.positionTimelineAtNow();
+          const snapshotTime = this.feedSource.snapshotTime;
+          const params = new URLSearchParams(this.query());
+          if (snapshotTime !== undefined && !params.has('time')) {
+            this.setQueryParam('time', snapshotTime);
+            this.syncNowTimeFromUrl();
+          } else {
+            this.positionTimelineAtNow();
+          }
         }
         if (event.type === 'trip-updates') {
           this.items.update((items) => [...items, ...event.updates]);
@@ -1389,6 +1397,7 @@ function feedSourceFromQuery(search: string): FeedSource {
     };
   }
   return {
-    url: `${APP_URLS.gtfsRtSnapshot}/${match[1]}/${match[2]}/${match[3]}/GTFS_RT-${snapshot}.json`
+    url: `${APP_URLS.gtfsRtSnapshot}/${match[1]}/${match[2]}/${match[3]}/GTFS_RT-${snapshot}.json`,
+    snapshotTime: `${match[4]}${match[5]}`
   };
 }
