@@ -133,6 +133,7 @@
   overflow: hidden;
   border-left: 1px solid #dee2e6;
 }
+.workspace-timeline .detail-pane { flex-basis: min(600px, 42vw); }
 .map-pane { flex: 1 1 0; min-width: 0; min-height: 0; border-left: 1px solid #dee2e6; }
 .detail-summary { flex: 0 0 auto; }
 .trip-detail-heading { flex: 1 1 auto; min-width: 0; }
@@ -184,9 +185,11 @@ th { white-space: nowrap; background: #f8f9fa; }
   .timeline-shared-filters .agency-filter, .error-filters .relationship-select { flex: 1 1 100%; width: 100%; }
   .workspace { flex-direction: column; overflow: auto !important; }
   .list-pane, .timeline-pane { flex: 0 0 48vh; min-width: 0; }
+  .workspace-timeline .timeline-pane { flex: none; }
+  .workspace-timeline .timeline-viewport { height: 48vh; flex-shrink: 0; }
   .workspace-map .timeline-pane { flex: 1 0 12rem; }
   .map-pane { flex: 1 0 16rem; border-left: 0; border-top: 1px solid #dee2e6; }
-  .detail-pane {
+  .detail-pane, .workspace-timeline .detail-pane {
     flex: none;
     min-width: 0;
     width: 100%;

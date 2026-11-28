@@ -55,7 +55,7 @@
       <div class="text-danger small border-bottom bg-white px-3 py-2" role="alert">{{ parseState().message }}</div>
     }
 
-    @if (activeView() !== 'errors' && metadata()) {
+    <ng-template #tripControls>
       <div class="timeline-toolbar">
           <button type="button" class="timeline-controls-toggle btn btn-light btn-sm" (click)="toggleTimelineControls()"
             aria-controls="timeline-controls" [attr.aria-expanded]="timelineControlsExpanded()"
@@ -198,6 +198,10 @@
           </div>
           </div>
       </div>
+    </ng-template>
+
+    @if (isMap && metadata()) {
+      <ng-container [ngTemplateOutlet]="tripControls" />
     }
 
     <div class="workspace d-flex flex-grow-1 overflow-hidden" [class.workspace-map]="isMap"
@@ -209,6 +213,9 @@
           </section>
         } @else if (activeView() !== 'errors') {
         <section class="timeline-pane d-flex flex-column overflow-hidden" [attr.aria-label]="isMap ? 'Trip list' : 'Trip timeline'">
+          @if (!isMap) {
+            <ng-container [ngTemplateOutlet]="tripControls" />
+          }
           <div class="timeline-viewport flex-grow-1">
           @if (parseState().status === 'complete' && timelineStatus() !== 'loading' && !filteredItems().length) {
             <div class="timeline-empty-state small text-secondary bg-white p-3" role="status">
