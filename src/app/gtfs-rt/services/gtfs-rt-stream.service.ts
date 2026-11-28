@@ -6,8 +6,9 @@ import { TripUpdate } from '../models';
 import type { ShapesGraphMappings } from '../../map/shapes-graph';
 
 export type GtfsRtStreamEvent =
+  | { type: 'initial-lookups-ready' }
   | { type: 'agency-lookup'; agenciesById: ReadonlyMap<string, AgencyJSON>; organisationsByAgencyId: ReadonlyMap<string, BusinessOrganisationDto> }
-  | { type: 'shapes-graph'; mappings: ShapesGraphMappings; agencyEdgeIds: ReadonlyMap<string, readonly number[]> }
+  | { type: 'shapes-graph'; mappings: ShapesGraphMappings; tripsByAgency: ReadonlyMap<string, readonly GtfsDayTripTimelineRow[]> }
   | { type: 'shapes-graph-error'; message: string }
   | { type: 'metadata'; metadata: FeedMetadataDto }
   | { type: 'trip-updates'; updates: readonly TripUpdate[]; processed: number }
@@ -20,8 +21,9 @@ export type GtfsRtStreamEvent =
   | { type: 'stops-error'; message: string };
 
 type WorkerResponse =
+  | { type: 'initial-lookups-ready' }
   | { type: 'agency-lookup'; agenciesById: Map<string, AgencyJSON>; organisationsByAgencyId: Map<string, BusinessOrganisationDto> }
-  | { type: 'shapes-graph'; mappings: ShapesGraphMappings; agencyEdgeIds: Map<string, number[]> }
+  | { type: 'shapes-graph'; mappings: ShapesGraphMappings; tripsByAgency: Map<string, GtfsDayTripTimelineRow[]> }
   | { type: 'shapes-graph-error'; message: string }
   | { type: 'metadata'; metadata: FeedMetadataDto }
   | { type: 'trip-updates'; updates: TripUpdateDto[]; processed: number }

@@ -1,15 +1,26 @@
+@let isMap = activeView() === 'map';
+
 <div class="app-layout d-flex flex-column min-vh-100">
   <header class="app-header d-flex align-items-center gap-3 px-4 py-3">
-    <h1 class="h5 mb-0">{{ title }}</h1>
-    <span class="badge text-bg-light">TripUpdates</span>
+    <h1 class="h5 mb-0">
+      <a class="link-light text-decoration-none" [href]="homeHref">{{ title }}</a>
+    </h1>
+    <a class="badge text-bg-light text-decoration-none" [href]="homeHref">TripUpdates</a>
     <div class="header-view-switch btn-group btn-group-sm" role="group" aria-label="Trip update views">
-      <button type="button" class="btn"
+      <a class="btn" [href]="timelineHref()"
         [class.btn-light]="activeView() === 'timeline'"
         [class.btn-outline-light]="activeView() !== 'timeline'"
-        [attr.aria-pressed]="activeView() === 'timeline'"
-        (click)="selectView('timeline')">
+        [attr.aria-current]="activeView() === 'timeline' ? 'page' : null"
+        (click)="openView($event, 'timeline')">
         Timeline
-      </button>
+      </a>
+      <a class="btn" [href]="mapHref()"
+        [class.btn-light]="isMap"
+        [class.btn-outline-light]="!isMap"
+        [attr.aria-current]="isMap ? 'page' : null"
+        (click)="openView($event, 'map')">
+        Map
+      </a>
       <button type="button" class="btn"
         [class.btn-danger]="activeView() === 'errors'"
         [class.btn-outline-light]="activeView() !== 'errors'"
@@ -32,9 +43,9 @@
       }
     </div>
     @if (parseState().status === 'loading') {
-      <span class="small"><span class="spinner-border spinner-border-sm me-2"></span>{{ parseState().processed | number }} processed</span>
+      <span class="small"><span class="spinner-border spinner-border-sm me-2"></span>{{ parseState().processed | number }} messages processed</span>
     } @else if (parseState().status === 'complete') {
-      <span class="small">{{ parseState().count | number }} parsed in {{ parseState().elapsedMs / 1000 | number:'1.1-1' }}s</span>
+      <span class="small">{{ parseState().count | number }} messages parsed in {{ parseState().elapsedMs / 1000 | number:'1.1-1' }}s</span>
     }
     <button type="button" class="btn btn-light btn-sm" [disabled]="parseState().status === 'loading'" (click)="parseFeed()">Reload</button>
   </header>
@@ -44,15 +55,8 @@
       <div class="text-danger small border-bottom bg-white px-3 py-2" role="alert">{{ parseState().message }}</div>
     }
 
-    @if (!metadata()) {
-      <section class="empty-state d-flex flex-column flex-grow-1 align-items-center justify-content-center gap-3 p-4">
-        @if (parseState().status === 'loading') { <span class="spinner-border text-primary"></span><span class="text-secondary">Decoding GTFS-RT feed…</span> }
-        @else { <span class="text-secondary">No TripUpdate messages are available.</span> }
-      </section>
-    } @else {
-      <div class="workspace d-flex flex-grow-1 overflow-hidden" [class.workspace-no-selection]="!selected()">
-        @if (activeView() === 'timeline') {
-        <section class="timeline-pane d-flex flex-column flex-grow-1 overflow-hidden" aria-label="Trip timeline">
+    <ng-template #tripControls>
+      <div class="timeline-toolbar">
           <button type="button" class="timeline-controls-toggle btn btn-light btn-sm" (click)="toggleTimelineControls()"
             aria-controls="timeline-controls" [attr.aria-expanded]="timelineControlsExpanded()"
             [attr.aria-label]="timelineControlsExpanded() ? 'Hide controls' : 'Show controls'"
@@ -60,73 +64,78 @@
             <span aria-hidden="true">{{ timelineControlsExpanded() ? '▴' : '▾' }}</span>
             <span>{{ timelineControlsExpanded() ? 'Hide controls' : 'Show controls' }}</span>
           </button>
-          <div id="timeline-controls" class="timeline-controls" [class.controls-collapsed]="!timelineControlsExpanded()">
-          <div class="timeline-summary small text-secondary border-bottom bg-white px-3 py-2">
-            <div class="timeline-summary-main">
-              <section class="timeline-summary-section timeline-now-section" aria-label="Timeline time">
-                <label class="timeline-section-heading" for="timeline-now-time">Now</label>
-                <div class="timeline-now-control">
-                  <div class="timeline-now-row">
-                    <input id="timeline-now-time" type="text" class="form-control form-control-sm timeline-now-input"
-                      [value]="nowTimeDraft()" [class.timeline-now-invalid]="nowTimeInvalid()" [attr.aria-invalid]="nowTimeInvalid()"
-                      maxlength="5" inputmode="numeric" (input)="updateNowTimeDraft($event)" (keydown.enter)="commitNowTime($event)">
-                    <button type="button" class="btn btn-outline-secondary btn-sm timeline-now-reset"
-                      title="Reset to current time" aria-label="Reset to current time" (click)="resetNowTime()">↻</button>
-                  </div>
-                  <div class="btn-group" role="group" aria-label="Adjust now time by one minute">
-                    <button type="button" class="btn btn-outline-secondary btn-sm timeline-now-step" title="1 minute earlier"
-                      aria-label="1 minute earlier" (click)="adjustNowTime(-1)">←</button>
-                    <button type="button" class="btn btn-outline-secondary btn-sm timeline-now-step" title="1 minute later"
-                      aria-label="1 minute later" (click)="adjustNowTime(1)">→</button>
-                  </div>
+          <div class="timeline-controls">
+          <div class="timeline-shared-filters align-items-start border-bottom bg-white" aria-label="Timeline time and filters">
+            @if (snapshotLabel) {
+              <div class="timeline-now-control timeline-now-section">
+                <div class="timeline-count timeline-count-static timeline-snapshot-label">
+                  <span class="timeline-section-heading">Snapshot</span>
+                  <strong>{{ snapshotLabel }}</strong>
                 </div>
-              </section>
-              <section class="timeline-summary-section" aria-label="All GTFS-RT messages">
-                <span class="timeline-section-heading">GTFS-RT messages · all</span>
-                <span class="timeline-stat-values">
-                  <strong>@if (activeTripCount() !== undefined) { {{ activeTripCount() | number }} } @else { — }</strong> active now
-                  <span aria-hidden="true">/</span> <strong>{{ metadata()!.tripUpdateCount | number }}</strong> total
-                </span>
-              </section>
-              <section class="timeline-summary-section" aria-label="All GTFS-S day trips">
-                <span class="timeline-section-heading">GTFS-S day trips · all
-                  @if (staticTripTotal() === undefined && timelineStatus() === 'loading') {
-                    <span class="spinner-border spinner-border-sm ms-1" role="status" aria-label="Loading GTFS-S trips"></span>
-                  }
-                </span>
-                <span class="timeline-stat-values">
-                  <strong>@if (staticTripActive() !== undefined) { {{ staticTripActive() | number }} } @else { — }</strong> active now
-                  <span aria-hidden="true">/</span>
-                  <strong>@if (staticTripTotal() !== undefined) { {{ staticTripTotal() | number }} } @else { — }</strong> total
-                </span>
-              </section>
+                <div class="btn-group" role="group" aria-label="Browse snapshots">
+                  <button type="button" class="btn btn-outline-secondary btn-sm timeline-now-step" title="Previous snapshot"
+                    aria-label="Previous snapshot" [disabled]="!snapshotNeighbors().previous"
+                    (click)="openSnapshot(snapshotNeighbors().previous)">←</button>
+                  <button type="button" class="btn btn-outline-secondary btn-sm timeline-now-step" title="Next snapshot"
+                    aria-label="Next snapshot" [disabled]="!snapshotNeighbors().next"
+                    (click)="openSnapshot(snapshotNeighbors().next)">→</button>
+                </div>
+              </div>
+            }
+            <section class="timeline-now-section" aria-label="Timeline time">
+              <div class="timeline-now-control">
+                <div class="timeline-now-row">
+                  <input id="timeline-now-time" type="text" class="form-control form-control-sm timeline-now-input" aria-label="Selected time"
+                    [value]="nowTimeDraft()" [class.timeline-now-invalid]="nowTimeInvalid()" [attr.aria-invalid]="nowTimeInvalid()"
+                    maxlength="5" inputmode="numeric" (input)="updateNowTimeDraft($event)" (keydown.enter)="commitNowTime($event)">
+                  <button type="button" class="btn btn-outline-secondary btn-sm timeline-now-reset"
+                    title="Reset to current time" aria-label="Reset to current time" (click)="resetNowTime()">↻</button>
+                </div>
+                <div class="btn-group" role="group" aria-label="Adjust selected time by one minute">
+                  <button type="button" class="btn btn-outline-secondary btn-sm timeline-now-step" title="1 minute earlier"
+                    aria-label="1 minute earlier" (click)="adjustNowTime(-1)">←</button>
+                  <button type="button" class="btn btn-outline-secondary btn-sm timeline-now-step" title="1 minute later"
+                    aria-label="1 minute later" (click)="adjustNowTime(1)">→</button>
+                </div>
+              </div>
+            </section>
+            <div class="d-flex flex-column gap-1 mw-100">
+              <label class="timeline-section-heading" for="timeline-agency">Agencies</label>
+              <div class="d-flex flex-wrap align-items-center gap-2">
+                <div class="agency-filter input-group input-group-sm">
+                  <select id="timeline-agency" class="form-select agency-select" (change)="updateAgency($event)">
+                    <option value="" [selected]="agencyFilter() === ''">All agencies ({{ agencyOptions().length | number }})</option>
+                    @if (unmatchedAgency(); as agency) {
+                      <option [value]="agency" [selected]="agencyFilter() === agency" disabled>Agency not found: {{ agency }}</option>
+                    }
+                    @for (agency of agencyOptions(); track agency.id) {
+                      <option [value]="agency.id" [selected]="agencyFilter() === agency.id">{{ agency.name }} ({{ agency.count | number }})</option>
+                    }
+                  </select>
+                  <button type="button" class="btn agency-sort-button" [class.btn-primary]="agencySort() === 'count'"
+                    [class.btn-outline-secondary]="agencySort() !== 'count'" [attr.aria-pressed]="agencySort() === 'count'"
+                    aria-label="Sort agencies by result count, descending" (click)="setAgencySort('count')">Count ↓</button>
+                  <button type="button" class="btn agency-sort-button" [class.btn-primary]="agencySort() === 'name'"
+                    [class.btn-outline-secondary]="agencySort() !== 'name'" [attr.aria-pressed]="agencySort() === 'name'"
+                    aria-label="Sort agencies alphabetically" (click)="setAgencySort('name')">A–Z</button>
+                </div>
+                <div class="form-check ms-1">
+                  <input id="active-trips-only" type="checkbox" class="form-check-input"
+                    [checked]="activeTripsOnly()" [disabled]="timelineStatus() !== 'ready'"
+                    (change)="updateActiveTripsOnly($event)">
+                  <label class="form-check-label small" for="active-trips-only">Active trips</label>
+                </div>
+              </div>
             </div>
           </div>
-          <div class="timeline-shared-filters border-bottom bg-white px-3 py-2" aria-label="GTFS-RT and GTFS-S filters">
-            <div class="agency-filter input-group input-group-sm">
-              <select class="form-select agency-select" aria-label="Agency" (change)="updateAgency($event)">
-                <option value="" [selected]="agencyFilter() === ''">All agencies ({{ agencyOptions().length | number }})</option>
-                @if (unmatchedAgency(); as agency) {
-                  <option [value]="agency" [selected]="agencyFilter() === agency" disabled>Agency not found: {{ agency }}</option>
-                }
-                @for (agency of agencyOptions(); track agency.id) {
-                  <option [value]="agency.id" [selected]="agencyFilter() === agency.id">{{ agency.name }} ({{ agency.count | number }})</option>
-                }
-              </select>
-              <button type="button" class="btn agency-sort-button" [class.btn-primary]="agencySort() === 'count'"
-                [class.btn-outline-secondary]="agencySort() !== 'count'" [attr.aria-pressed]="agencySort() === 'count'"
-                aria-label="Sort agencies by result count, descending" (click)="setAgencySort('count')">Count ↓</button>
-              <button type="button" class="btn agency-sort-button" [class.btn-primary]="agencySort() === 'name'"
-                [class.btn-outline-secondary]="agencySort() !== 'name'" [attr.aria-pressed]="agencySort() === 'name'"
-                aria-label="Sort agencies alphabetically" (click)="setAgencySort('name')">A–Z</button>
+          <div id="timeline-controls" [class.d-none]="!timelineControlsExpanded()">
+          @if (timelineControlsExpanded()) {
+            <div class="text-secondary border-bottom bg-white px-3 py-2">
+              <app-gtfs-rt-comparison [reports]="monthlyActivityReports()" [day]="metadata()!.feedDay"
+                [time]="nowTime()" [comparisonHour]="comparisonHour()" [agencyId]="agencyFilter()" [realtime]="activeRealtimeMessages()"
+                [scheduled]="activeStaticTrips()" />
             </div>
-            <div class="form-check ms-1">
-              <input id="active-trips-only" type="checkbox" class="form-check-input"
-                [checked]="activeTripsOnly()" [disabled]="timelineStatus() !== 'ready'"
-                (change)="updateActiveTripsOnly($event)">
-              <label class="form-check-label small" for="active-trips-only">Active trips</label>
-            </div>
-          </div>
+          }
           <div class="timeline-local-filters border-bottom bg-white px-3 py-2" aria-label="GTFS-RT timeline filters">
             <input type="search" class="form-control form-control-sm search-input" placeholder="Search trip, route, vehicle or stop …" [value]="searchTerm()" (input)="updateSearch($event)">
             <select class="form-select form-select-sm route-type-select" [value]="routeTypeFilter()" (change)="updateRouteType($event)">
@@ -187,6 +196,26 @@
             </div>
           </div>
           </div>
+          </div>
+      </div>
+    </ng-template>
+
+    @if (isMap && metadata()) {
+      <ng-container [ngTemplateOutlet]="tripControls" />
+    }
+
+    <div class="workspace d-flex flex-grow-1 overflow-hidden" [class.workspace-map]="isMap"
+      [class.workspace-timeline]="activeView() === 'timeline'">
+        @if (!metadata()) {
+          <section class="empty-state d-flex flex-column align-items-center justify-content-center gap-3 p-4">
+            @if (parseState().status === 'loading') { <span class="spinner-border text-primary"></span><span class="text-secondary">Decoding GTFS-RT feed…</span> }
+            @else { <span class="text-secondary">No TripUpdate messages are available.</span> }
+          </section>
+        } @else if (activeView() !== 'errors') {
+        <section class="timeline-pane d-flex flex-column overflow-hidden" [attr.aria-label]="isMap ? 'Trip list' : 'Trip timeline'">
+          @if (!isMap) {
+            <ng-container [ngTemplateOutlet]="tripControls" />
+          }
           <div class="timeline-viewport flex-grow-1">
           @if (parseState().status === 'complete' && timelineStatus() !== 'loading' && !filteredItems().length) {
             <div class="timeline-empty-state small text-secondary bg-white p-3" role="status">
@@ -200,19 +229,21 @@
                 <span class="timeline-row-index">idx</span>
                 <span>Trip / agency</span>
               </div>
-              <div class="timeline-axis border-bottom bg-white" [style.width.px]="timeline().width">
-                @for (cell of timeline().cells; track cell.minute) {
-                  <div class="timeline-cell" [class.timeline-cell-major]="cell.major" [style.left.px]="cell.left">{{ cell.label }}</div>
-                }
-              </div>
-              <div class="timeline-grid-lines" [style.width.px]="timeline().width">
-                @for (cell of timeline().cells; track cell.minute) {
-                  <div class="timeline-grid-line" [class.timeline-grid-line-major]="cell.major" [style.left.px]="cell.left"></div>
-                }
-                @if (timelineNowLeft() !== undefined) {
-                  <div class="timeline-now" [style.left.px]="timelineNowLeft()" title="Selected Now time"></div>
-                }
-              </div>
+              @if (!isMap) {
+                <div class="timeline-axis border-bottom bg-white" [style.width.px]="timeline().width">
+                  @for (cell of timeline().cells; track cell.minute) {
+                    <div class="timeline-cell" [class.timeline-cell-major]="cell.major" [style.left.px]="cell.left">{{ cell.label }}</div>
+                  }
+                </div>
+                <div class="timeline-grid-lines" [style.width.px]="timeline().width">
+                  @for (cell of timeline().cells; track cell.minute) {
+                    <div class="timeline-grid-line" [class.timeline-grid-line-major]="cell.major" [style.left.px]="cell.left"></div>
+                  }
+                  @if (timelineNowLeft() !== undefined) {
+                    <div class="timeline-now" [style.left.px]="timelineNowLeft()" title="Selected Now time"></div>
+                  }
+                </div>
+              }
               @if (groupByRouteShortName() && canGroupByRouteShortName()) {
                 @for (group of timelineGroups(); track group.name) {
                   <button type="button" class="timeline-group-label border-0 border-end border-bottom text-start"
@@ -222,11 +253,13 @@
                     <strong>{{ group.name }}</strong>
                     <span class="badge text-bg-secondary ms-2">{{ group.rows.length | number }}</span>
                   </button>
-                  <div class="timeline-group-track border-bottom" [style.width.px]="timeline().width"></div>
+                  @if (!isMap) {
+                    <div class="timeline-group-track border-bottom" [style.width.px]="timeline().width"></div>
+                  }
                   @if (expandedRouteShortNames().has(group.name)) {
                     @for (row of group.rows; track row.item.id) {
                       <button type="button" class="timeline-label timeline-label-child border-0 border-end border-bottom bg-white text-start"
-                        [class.selected]="selectedId() === row.item.id"
+                        [class.selected]="(isMap ? selected()?.id : selectedId()) === row.item.id"
                         [class.timeline-label-static-only]="row.item.isStaticOnly" (click)="select(row.item)">
                         <span class="timeline-row-index">{{ row.index | number }}</span>
                         <span class="timeline-trip-info">
@@ -236,23 +269,25 @@
                           </small>
                         </span>
                       </button>
-                      <div class="timeline-track border-bottom" [style.width.px]="timeline().width">
-                        @if (row.blockVisible) {
-                          <button type="button" class="timeline-block" [style.left.px]="row.left" [style.width.px]="row.width"
-                            [class.timeline-block-cancelled]="row.item.cancelled"
-                            [class.timeline-block-static-only]="row.item.isStaticOnly" (click)="select(row.item)"
-                            [title]="(row.item.isStaticOnly ? 'No GTFS-RT message · ' : '') + row.item.tripId + ': ' + dayMinuteLabel(row.item.departureDayMinutes) + '–' + dayMinuteLabel(row.item.arrivalDayMinutes)">
-                            <span>{{ routeLabel(row.item) }} · {{ row.item.tripId }}</span>
-                          </button>
-                        }
-                      </div>
+                      @if (!isMap) {
+                        <div class="timeline-track border-bottom" [style.width.px]="timeline().width">
+                          @if (row.blockVisible) {
+                            <button type="button" class="timeline-block" [style.left.px]="row.left" [style.width.px]="row.width"
+                              [class.timeline-block-cancelled]="row.item.cancelled"
+                              [class.timeline-block-static-only]="row.item.isStaticOnly" (click)="select(row.item)"
+                              [title]="(row.item.isStaticOnly ? 'No GTFS-RT message · ' : '') + row.item.tripId + ': ' + dayMinuteLabel(row.item.departureDayMinutes) + '–' + dayMinuteLabel(row.item.arrivalDayMinutes)">
+                              <span>{{ routeLabel(row.item) }} · {{ row.item.tripId }}</span>
+                            </button>
+                          }
+                        </div>
+                      }
                     }
                   }
                 }
               } @else {
                 @for (row of timeline().rows; track row.item.id) {
                   <button type="button" class="timeline-label border-0 border-end border-bottom bg-white text-start"
-                    [class.selected]="selectedId() === row.item.id"
+                    [class.selected]="(isMap ? selected()?.id : selectedId()) === row.item.id"
                     [class.timeline-label-static-only]="row.item.isStaticOnly" (click)="select(row.item)">
                     <span class="timeline-row-index">{{ row.index | number }}</span>
                     <span class="timeline-trip-info">
@@ -262,17 +297,19 @@
                       </small>
                     </span>
                   </button>
-                  <div class="timeline-track border-bottom" [style.width.px]="timeline().width">
-                    @if (row.blockVisible) {
-                      <button type="button" class="timeline-block" [style.left.px]="row.left" [style.width.px]="row.width"
-                        [class.timeline-block-cancelled]="row.item.cancelled" (click)="select(row.item)"
-                        [class.timeline-block-added]="row.item.relationship === 'ADDED'"
-                        [class.timeline-block-static-only]="row.item.isStaticOnly"
-                        [title]="(row.item.isStaticOnly ? 'No GTFS-RT message · ' : '') + row.item.tripId + ': ' + dayMinuteLabel(row.item.departureDayMinutes) + '–' + dayMinuteLabel(row.item.arrivalDayMinutes)">
-                        <span>{{ routeLabel(row.item) }} · {{ row.item.tripId }}</span>
-                      </button>
-                    }
-                  </div>
+                  @if (!isMap) {
+                    <div class="timeline-track border-bottom" [style.width.px]="timeline().width">
+                      @if (row.blockVisible) {
+                        <button type="button" class="timeline-block" [style.left.px]="row.left" [style.width.px]="row.width"
+                          [class.timeline-block-cancelled]="row.item.cancelled" (click)="select(row.item)"
+                          [class.timeline-block-added]="row.item.relationship === 'ADDED'"
+                          [class.timeline-block-static-only]="row.item.isStaticOnly"
+                          [title]="(row.item.isStaticOnly ? 'No GTFS-RT message · ' : '') + row.item.tripId + ': ' + dayMinuteLabel(row.item.departureDayMinutes) + '–' + dayMinuteLabel(row.item.arrivalDayMinutes)">
+                          <span>{{ routeLabel(row.item) }} · {{ row.item.tripId }}</span>
+                        </button>
+                      }
+                    </div>
+                  }
                 }
               }
             </div>
@@ -286,9 +323,11 @@
             </div>
           }
           </div>
-          <footer class="timeline-footer small text-secondary border-top bg-white px-3 py-2">
-            Timeline {{ timelineDateTimeLabel(timeline().start) }} → {{ timelineDateTimeLabel(timeline().end) }} · 15-minute grid
-          </footer>
+          @if (!isMap) {
+            <footer class="timeline-footer small text-secondary border-top bg-white px-3 py-2">
+              Timeline {{ timelineDateTimeLabel(timeline().start) }} → {{ timelineDateTimeLabel(timeline().end) }} · 15-minute grid
+            </footer>
+          }
         </section>
         } @else {
         <section class="list-pane d-flex flex-column border-end" aria-label="Timeline errors">
@@ -333,9 +372,24 @@
         </section>
         }
 
-        <aside class="detail-pane flex-grow-1 bg-white p-4" [class.d-none]="!selected()" aria-label="Selected trip update">
+        @if (isMap && metadata()) {
+        <aside class="map-pane" aria-label="Trip map">
+          <app-map [stops]="stopTableRows()" [tripId]="selected()?.tripId" [positionMinute]="selectedPositionMinute()"
+            [gtfsDay]="metadata()!.feedVersion"
+            [agencyCode]="selectedAgencyCode()"
+            [agencyId]="agencyFilter()"
+            [activeTripsOnly]="activeTripsOnly()"
+            [tripFocusRequest]="mapTripFocusRequest()"
+            [externalMapUrl]="selectedMapUrl()"
+            (estimatedPositionChange)="selectedPosition.set($event)"
+            [resultEdgeIds]="filteredShapeEdgeIds()" [agencyEdgeIds]="selectedAgencyEdgeIds()"
+            [staticShapeEdgeIds]="staticShapeEdgeIds()" [resultShapesStatus]="shapesGraphStatus()"
+            [resultShapesError]="shapesGraphError()" />
+        </aside>
+        } @else if (activeView() === 'timeline' || (activeView() === 'errors' && selected())) {
+        <aside class="detail-pane bg-white p-4" aria-label="Selected trip update">
           @if (selected(); as item) {
-            <div class="detail-summary">
+            <div class="detail-summary" [attr.tabindex]="activeView() === 'timeline' ? 0 : null">
             <div class="d-flex align-items-start gap-2 mb-3">
               <span class="route-badge"
                 [class.route-badge-static-only]="item.isStaticOnly"
@@ -345,8 +399,8 @@
               <div class="trip-detail-heading">
                 <h2 class="trip-detail-title mb-0">Trip <span class="select-whole-id">{{ item.tripId }}</span></h2>
               </div>
-              <button type="button" class="btn btn-outline-secondary btn-sm ms-auto flex-shrink-0 text-nowrap"
-                (click)="select(item)" title="Fit the selected trip on the map with padding">Zoom to trip</button>
+              <a class="btn btn-outline-secondary btn-sm ms-auto flex-shrink-0 text-nowrap" [href]="mapHref()"
+                (click)="openView($event, 'map', item)">Show on map</a>
             </div>
             <dl class="detail-grid">
               @if (item.isStaticOnly) {
@@ -450,29 +504,25 @@
                 </div>
               </section>
             }
-            <div class="mt-4">
-              @if (selectedStaticTripState().status === 'loading') {
-                <div class="d-flex align-items-center gap-2 small text-secondary mb-2" role="status">
-                  <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
-                  Loading GTFS-static trip detail…
+            </div>
+            <section class="stop-times-section mt-3" aria-label="Stop times">
+              <div class="flex-shrink-0">
+                @if (selectedStaticTripState().status === 'loading') {
+                  <div class="d-flex align-items-center gap-2 small text-secondary mb-2" role="status">
+                    <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                    Loading GTFS-static trip detail…
+                  </div>
+                }
+                <div class="d-flex align-items-center mb-2">
+                  <h3 class="h6 mb-0">Stop times</h3>
+                  <span class="badge text-bg-secondary ms-2">{{ stopTableRows().length | number }}</span>
                 </div>
-              }
-              <div class="d-flex align-items-center mb-2">
-                <h3 class="h6 mb-0">Stop times</h3>
-                <span class="badge text-bg-secondary ms-2">{{ stopTableRows().length | number }}</span>
-                @if (selectedMapUrl(); as mapUrl) {
-                  <a class="ms-auto small" [href]="mapUrl" target="_blank" rel="noopener noreferrer"
-                    title="Approximate position interpolated between stops">TrafimageMap ↗</a>
+                @if (selectedStaticTripState().status === 'error') {
+                  <div class="alert alert-warning py-2">Static stop times unavailable: {{ selectedStaticTripState().message }}</div>
+                } @else if (stopsLookupError(); as message) {
+                  <div class="alert alert-warning py-2">Stop names unavailable: {{ message }}</div>
                 }
               </div>
-              @if (selectedStaticTripState().status === 'error') {
-                <div class="alert alert-warning py-2">Static stop times unavailable: {{ selectedStaticTripState().message }}</div>
-              } @else if (stopsLookupError(); as message) {
-                <div class="alert alert-warning py-2">Stop names unavailable: {{ message }}</div>
-              }
-            </div>
-            </div>
-            <section class="stop-times-section" aria-label="Stop times">
               <div #stopTimesScroll class="stop-times-scroll table-responsive border rounded-2">
                 <table class="table table-sm table-hover align-middle mb-0">
                   <thead><tr><th>#</th><th>Stop</th><th>Relationship</th><th>Arrival</th><th>Departure</th><th class="text-end">Delay</th></tr></thead>
@@ -496,20 +546,12 @@
                 </table>
               </div>
             </section>
-          } @else { <div class="h-100 d-flex align-items-center justify-content-center text-secondary">Select a trip update.</div> }
+          } @else {
+            <div class="flex-grow-1 d-flex align-items-center justify-content-center text-secondary">Select a trip update.</div>
+          }
         </aside>
-        <aside class="map-pane" aria-label="Trip map">
-          <app-map [stops]="stopTableRows()" [tripId]="selected()?.tripId" [positionMinute]="selectedPositionMinute()"
-            [gtfsDay]="metadata()!.feedVersion"
-            [agencyCode]="selectedAgencyCode()"
-            [agencyId]="agencyFilter()"
-            [tripFocusRequest]="mapTripFocusRequest()"
-            (estimatedPositionChange)="selectedPosition.set($event)"
-            [resultEdgeIds]="filteredShapeEdgeIds()" [agencyEdgeIds]="selectedAgencyEdgeIds()" [resultShapesStatus]="shapesGraphStatus()"
-            [resultShapesError]="shapesGraphError()" />
-        </aside>
-      </div>
-    }
+        }
+    </div>
   </main>
   <footer class="app-footer d-flex align-items-center justify-content-between flex-wrap gap-2 px-4 py-2 small">
     <div class="d-flex align-items-center flex-wrap gap-1">

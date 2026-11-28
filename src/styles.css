@@ -17,6 +17,16 @@ button, input, select { font: inherit; }
 .timeline-now-row { display: flex; gap: .2rem; }
 .timeline-now-reset { flex: 0 0 auto; padding: 0 .35rem; font-size: 1rem; line-height: 1; }
 .timeline-now-input.timeline-now-invalid { border-color: #dc3545; }
+.timeline-now-section { padding-inline-end: .5rem; border-inline-end: 1px solid #dee2e6; }
+.timeline-toolbar { position: relative; flex-shrink: 0; min-height: 2.25rem; background: #fff; }
+.timeline-toolbar .timeline-controls { max-height: 45dvh; overflow-y: auto; }
+.timeline-shared-filters { padding-block: .5rem; padding-inline: 1rem 8rem; }
+@media (min-width: 768px) {
+  .workspace-timeline .detail-summary { max-height: 45%; overflow-y: auto; }
+}
+@media (max-width: 991.98px) {
+  .timeline-shared-filters { padding-top: 2rem; padding-inline-end: 1rem; }
+}
 .service-calendar-scroll { display: flex; gap: .75rem; overflow-x: auto; padding-bottom: .4rem; scroll-snap-type: x mandatory; }
 .service-month { flex: 0 0 15rem; padding: .5rem; border: 1px solid #dee2e6; border-radius: .4rem; scroll-snap-align: start; }
 .service-month-title { margin-bottom: .35rem; font-size: .85rem; font-weight: 600; }

@@ -15,7 +15,14 @@ import { estimateTripPosition, parseTripPolyline, type TripPositionUpdate } from
     <section class="trip-map" aria-label="Selected trip stops map">
       <div #container class="map-container" aria-label="Interactive map"></div>
       <div class="layer-manager" role="group" aria-label="Map layers">
-        <div class="layer-manager-heading">Layers</div>
+        <div class="layer-manager-heading">
+          Layers
+          @if (agencyCode(); as code) {
+            <span class="ms-1 fw-normal text-secondary">({{ code }} · {{ agencyId() }}@if (activeTripsOnly()) { · active })</span>
+          } @else if (activeTripsOnly()) {
+            <span class="ms-1 fw-normal text-secondary">(active)</span>
+          }
+        </div>
         <label>
           <input type="checkbox" [checked]="selectedTripVisible()" (change)="updateSelectedTripVisibility($event)">
           <svg class="layer-swatch" viewBox="0 0 26 18" aria-hidden="true" focusable="false" [style.color]="layerColors.selected">
@@ -28,14 +35,14 @@ import { estimateTripPosition, parseTripPolyline, type TripPositionUpdate } from
           <svg class="layer-swatch" viewBox="0 0 26 18" aria-hidden="true" focusable="false" [style.color]="layerColors.filtered">
             <polyline points="2,14 9,4 17,14 24,4" />
           </svg>
-          <span>Filtered Trips</span>
+          <span>GTFS-RT Trips</span>
         </label>
         <label>
           <input type="checkbox" [checked]="shapesVisible()" (change)="updateShapesVisibility($event)">
           <svg class="layer-swatch" viewBox="0 0 26 18" aria-hidden="true" focusable="false" [style.color]="layerColors.shapes">
             <polyline points="2,14 9,4 17,14 24,4" />
           </svg>
-          <span>GTFS-S Shapes@if (agencyCode(); as code) { ({{ code }} · {{ agencyId() }}) }</span>
+          <span>GTFS-S Trips</span>
         </label>
         @if (resultShapesStatus() === 'loading') {
           <div class="layer-status text-secondary" role="status">Loading filtered trip shapes…</div>
@@ -49,6 +56,10 @@ import { estimateTripPosition, parseTripPolyline, type TripPositionUpdate } from
           </svg>
           <span>Background Map</span>
         </label>
+        @if (externalMapUrl(); as url) {
+          <a class="d-block mt-2" [href]="url" target="_blank" rel="noopener noreferrer"
+            title="Approximate position interpolated between stops">TrafimageMap ↗</a>
+        }
       </div>
       @if (graphError()) {
         <div class="graph-status small" role="status">The shapes graph could not be loaded.</div>
@@ -98,9 +109,12 @@ export class MapComponent {
   readonly estimatedPositionChange = output<TripPositionUpdate>();
   readonly resultEdgeIds = input<readonly number[]>([]);
   readonly agencyEdgeIds = input<readonly number[] | undefined>(undefined);
+  readonly staticShapeEdgeIds = input<readonly number[] | undefined>(undefined);
   readonly agencyCode = input<string>();
   readonly agencyId = input<string>();
+  readonly activeTripsOnly = input(false);
   readonly tripFocusRequest = input(0);
+  readonly externalMapUrl = input<string>();
   readonly resultShapesStatus = input<'loading' | 'ready' | 'error'>('loading');
   readonly resultShapesError = input<string>();
   protected readonly state = signal<'loading' | 'ready' | 'error'>('loading');
@@ -121,16 +135,16 @@ export class MapComponent {
   private readonly shapeCache = new Map<string, Position[]>();
   private loadTimeout?: ReturnType<typeof setTimeout>;
   private appliedResultEdgeIds = new Set<number>();
-  private appliedAgencyEdgeIds = new Set<number>();
+  private appliedStaticEdgeIds = new Set<number>();
   private agencyOverviewActive = false;
   private cameraAgencyId?: string;
   private focusedTripId?: string;
-  private lastTripFocusRequest?: number;
+  private lastTripFocusRequest = 0;
   private cancelAgencyFit?: () => void;
 
   constructor() {
     effect(() => this.updateResultShapeEdges(this.resultEdgeIds()));
-    effect(() => this.updateAgencyShapeEdges(this.agencyEdgeIds()));
+    effect(() => this.updateStaticShapeEdges(this.staticShapeEdgeIds()));
     effect(() => {
       const agencyId = this.agencyId() ?? '';
       const edgeIds = this.agencyEdgeIds();
@@ -146,10 +160,6 @@ export class MapComponent {
     });
     effect(() => {
       const request = this.tripFocusRequest();
-      if (this.lastTripFocusRequest === undefined) {
-        this.lastTripFocusRequest = request;
-        return;
-      }
       if (request === this.lastTripFocusRequest) return;
       this.lastTripFocusRequest = request;
       this.focusedTripId = this.tripId();
@@ -199,7 +209,7 @@ export class MapComponent {
     this.popup = undefined;
     this.libreMap = undefined;
     this.appliedResultEdgeIds.clear();
-    this.appliedAgencyEdgeIds.clear();
+    this.appliedStaticEdgeIds.clear();
     this.state.set('loading');
     this.graphError.set(false);
     this.loadTimeout = setTimeout(() => this.state.set('error'), 20_000);
@@ -286,11 +296,11 @@ export class MapComponent {
     this.appliedResultEdgeIds = this.updateShapeEdges(edgeIds, 'inResults', this.appliedResultEdgeIds);
   }
 
-  private updateAgencyShapeEdges(edgeIds: readonly number[] | undefined): void {
-    this.appliedAgencyEdgeIds = this.updateShapeEdges(edgeIds ?? [], 'inAgency', this.appliedAgencyEdgeIds);
+  private updateStaticShapeEdges(edgeIds: readonly number[] | undefined): void {
+    this.appliedStaticEdgeIds = this.updateShapeEdges(edgeIds ?? [], 'inStaticSelection', this.appliedStaticEdgeIds);
     if (this.libreMap?.getLayer('shapes-graph')) {
       this.libreMap.setPaintProperty('shapes-graph', 'line-opacity', edgeIds === undefined ? 0.5
-        : ['case', ['boolean', ['feature-state', 'inAgency'], false], 0.5, 0]);
+        : ['case', ['boolean', ['feature-state', 'inStaticSelection'], false], 0.5, 0]);
     }
   }
 
@@ -347,11 +357,10 @@ export class MapComponent {
       paint: {
         'line-color': this.layerColors.shapes,
         'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.5, 14, 4],
-        'line-opacity': this.agencyEdgeIds() === undefined ? 0.5
-          : ['case', ['boolean', ['feature-state', 'inAgency'], false], 0.5, 0]
+        'line-opacity': 0.5
       }
     });
-    this.updateAgencyShapeEdges(this.agencyEdgeIds());
+    this.updateStaticShapeEdges(this.staticShapeEdgeIds());
     map.addLayer({
       id: 'result-shapes', type: 'line', source: 'shapes-graph', 'source-layer': 'trgraph',
       layout: {

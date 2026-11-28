@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const outputDirectory = resolve(process.argv[2] ?? 'dist/gtfs-rt-viz/browser');
@@ -11,4 +11,10 @@ const scriptReference = /src="build-info\.js(?:\?[^"]*)?"/;
 
 if (!scriptReference.test(html)) throw new Error('Build metadata script missing from generated index.html');
 
-writeFileSync(indexPath, html.replace(scriptReference, `src="build-info.js?v=${version}"`), 'utf8');
+const appHtml = html.replace(scriptReference, `src="build-info.js?v=${version}"`);
+writeFileSync(indexPath, appHtml, 'utf8');
+
+// Serve direct visits to the map route on static hosts.
+const mapDirectory = join(outputDirectory, 'map');
+mkdirSync(mapDirectory, { recursive: true });
+writeFileSync(join(mapDirectory, 'index.html'), appHtml, 'utf8');

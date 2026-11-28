@@ -1,0 +1,86 @@
+:host { display: block; min-width: 0; }
+.activity {
+  --plot-height: clamp(4.75rem, 11dvh, 7rem);
+  --heading-width: 3.5rem; --snapshot-width: .75rem;
+  --edge-space: 3rem; --day-gap: 4px;
+  margin: 0;
+}
+.activity-legend { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .85rem; margin-bottom: .4rem; font-size: .8125rem; }
+.activity-legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+.activity-swatch { width: .65rem; height: .65rem; border-radius: .12rem; }
+.realtime { background: #2468a4; }
+.scheduled { background: #8395ab; }
+.activity-scroll { overflow-x: auto; scrollbar-width: thin; scroll-padding-inline-start: var(--heading-width); }
+.activity-table {
+  width: max(100%, calc(var(--heading-width) + var(--snapshot-count) * var(--snapshot-width)
+    + var(--day-gap-count) * var(--day-gap) + 2 * var(--edge-space)));
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: center;
+  white-space: nowrap;
+  font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.activity-table :is(th, td) { padding: 0; }
+.activity-table .activity-heading {
+  width: var(--heading-width);
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 2;
+  background: #fff;
+  border-inline-end: 1px solid #dee2e6;
+  text-align: start;
+}
+.activity-snapshot-cell { width: var(--snapshot-width); }
+.activity-edge-space { width: var(--edge-space); }
+.activity-day-gap { position: relative; width: var(--day-gap); }
+.activity-day-gap::after {
+  position: absolute; inset: 0 auto 0 50%; width: 1px; transform: translateX(-50%);
+  content: ''; background: #c1cfde; pointer-events: none;
+}
+.activity-scale {
+  display: flex; flex-direction: column; justify-content: space-between;
+  height: var(--plot-height); padding-right: .45rem; text-align: right; font-size: .75rem; line-height: 1;
+}
+.activity-plot-row td:not(.activity-heading) {
+  border-top: 1px solid #e9ecef; border-bottom: 1px solid #ced4da;
+  background-image: linear-gradient(#e9ecef, #e9ecef);
+  background-position: center;
+  background-size: 100% 1px;
+  background-repeat: no-repeat;
+}
+.activity-now {
+  --selected-outline: #7040aa;
+  position: relative; background-color: #f3eafb;
+}
+.activity-now::after {
+  position: absolute; inset: 0; z-index: 1; content: '';
+  border-inline: 1px solid var(--selected-outline); pointer-events: none;
+}
+.activity-plot-row .activity-now::after { border-block-start: 2px solid var(--selected-outline); }
+.activity-time-row .activity-now::after { border-block-end: 2px solid var(--selected-outline); }
+.activity-bars { display: flex; justify-content: center; height: var(--plot-height); }
+.activity-bars:hover { background-color: #dbe9fa66; }
+.activity-bars:focus-visible { outline: 2px solid #2468a4; outline-offset: -2px; }
+.activity-stack { position: relative; width: calc(100% - 1px); }
+.activity-dimmed { opacity: .25; }
+.activity-bar { position: absolute; inset: auto 0 0; min-height: 1px; border-radius: .12rem .12rem 0 0; }
+.activity-static-marker { position: absolute; inset-inline: 0; height: 0; border-top: 1px solid #343a40; box-shadow: 0 -1px #fff; }
+.activity-time-row th { padding-block: .25rem; vertical-align: top; }
+.activity-day-tick { border-inline-start: 1px solid #c1cfde; }
+.activity-hour-tick { border-inline-start: 1px solid #e3e9ee; }
+.activity-day-gap + .activity-day-tick { border-inline-start: 0; }
+.activity-hour {
+  display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg);
+  color: #526477; font-size: .72rem; font-weight: 500; line-height: 1;
+}
+.activity-now .activity-hour { color: #542580; font-weight: 700; }
+.activity-date-row :is(th, td) { padding-block: .25rem; border-block-start: 1px solid #e2e8f0; }
+.activity-date { display: flex; justify-content: center; color: #343a40; font-weight: 700; }
+.activity-tooltip {
+  position: fixed; z-index: 10; transform: translateY(-100%); pointer-events: none;
+  padding: .5rem .65rem; border-radius: .375rem; color: #fff; background: #263747;
+  box-shadow: 0 .25rem .75rem #26374733; white-space: pre-line; font-size: .8125rem;
+}
+.activity-tooltip-below { transform: none; }
