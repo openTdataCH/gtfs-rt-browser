@@ -112,10 +112,18 @@
               </div>
             </div>
             @if (snapshotLabel) {
-              <div class="d-flex align-items-center align-self-stretch border-start ps-3 ms-2">
+              <div class="timeline-now-control align-self-stretch justify-content-center border-start ps-3 ms-2">
                 <div class="timeline-count timeline-count-static">
                   <span class="timeline-section-heading">Snapshot</span>
                   <strong>{{ snapshotLabel }}</strong>
+                </div>
+                <div class="btn-group" role="group" aria-label="Browse snapshots">
+                  <button type="button" class="btn btn-outline-secondary btn-sm timeline-now-step" title="Previous snapshot"
+                    aria-label="Previous snapshot" [disabled]="!snapshotNeighbors().previous"
+                    (click)="openSnapshot(snapshotNeighbors().previous)">←</button>
+                  <button type="button" class="btn btn-outline-secondary btn-sm timeline-now-step" title="Next snapshot"
+                    aria-label="Next snapshot" [disabled]="!snapshotNeighbors().next"
+                    (click)="openSnapshot(snapshotNeighbors().next)">→</button>
                 </div>
               </div>
             }

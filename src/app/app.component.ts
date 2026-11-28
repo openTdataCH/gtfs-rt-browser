@@ -43,6 +43,7 @@ interface AppBuildInfo {
 interface FeedSource {
   readonly url: string;
   readonly error?: string;
+  readonly snapshotId?: string;
   readonly snapshotTime?: string;
   readonly snapshotLabel?: string;
 }
@@ -162,6 +163,33 @@ export class AppComponent {
   protected readonly staticTripCountsByAgency = signal<ReadonlyMap<string, number>>(new Map());
   protected readonly staticTripTimeRangesByAgency = signal<ReadonlyMap<string, readonly number[]>>(new Map());
   protected readonly monthlyActivityReports = signal<ReadonlyMap<string, GtfsRtStaticMonthlyReportDto>>(new Map());
+  protected readonly snapshotNeighbors = computed(() => {
+    const current = this.feedSource.snapshotId;
+    let previous: string | undefined;
+    let next: string | undefined;
+    if (current === undefined) {
+      return { previous, next };
+    }
+
+    for (const report of this.monthlyActivityReports().values()) {
+      for (const snapshots of Object.values(report.report_days ?? {})) {
+        for (const entry of Object.values(snapshots)) {
+          const match = /^GTFS_RT-(\d{4}-\d{2}-\d{2}-(?:[01]\d|2[0-3])[0-5]\d)\.json(?:\.gz)?$/.exec(entry.gtfs_rt_filename);
+          if (!match) {
+            continue;
+          }
+          const snapshot = match[1];
+          if (snapshot < current && (previous === undefined || snapshot > previous)) {
+            previous = snapshot;
+          }
+          if (snapshot > current && (next === undefined || snapshot < next)) {
+            next = snapshot;
+          }
+        }
+      }
+    }
+    return { previous, next };
+  });
   protected readonly staticOnlyTripsByAgency = signal<ReadonlyMap<string, readonly GtfsDayTripTimelineRow[]>>(new Map());
   protected readonly staticOnlyRoutesByRowid = signal<ReadonlyMap<number, RouteJSON>>(new Map());
   protected readonly stopsById = signal<ReadonlyMap<string, StopJSON>>(new Map());
@@ -757,6 +785,15 @@ export class AppComponent {
     event.preventDefault();
     if (item) this.select(item);
     this.selectView(view, Boolean(item));
+  }
+  protected openSnapshot(snapshot: string | undefined): void {
+    if (snapshot === undefined) {
+      return;
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.set('gtfs-rt-snapshot', snapshot);
+    url.searchParams.set('time', snapshot.slice(-4));
+    window.location.assign(url.href);
   }
   protected selectView(view: TripView, focusTrip = false): void {
     const previous = this.activeView();
@@ -1400,6 +1437,7 @@ function feedSourceFromQuery(search: string): FeedSource {
   }
   return {
     url: `${APP_URLS.gtfsRtSnapshot}/${match[1]}/${match[2]}/${match[3]}/GTFS_RT-${snapshot}.json`,
+    snapshotId: snapshot,
     snapshotTime: `${match[4]}${match[5]}`,
     snapshotLabel: `${match[1]}-${match[2]}-${match[3]} ${match[4]}:${match[5]}`
   };
