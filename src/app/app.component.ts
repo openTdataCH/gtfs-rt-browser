@@ -215,8 +215,15 @@ export class AppComponent {
   protected readonly groupByRouteShortName = signal(false);
   protected readonly expandedRouteShortNames = signal<ReadonlySet<string>>(new Set());
   protected readonly filtersExpanded = signal(false);
-  protected readonly timelineControlsExpanded = signal(window.matchMedia('(min-width: 768px)').matches);
   protected readonly activeView = signal<TripView>(this.viewFromLocation());
+  private readonly timelineViewControlsExpanded = signal(window.matchMedia('(min-width: 768px)').matches);
+  private readonly mapViewControlsExpanded = signal(false);
+  protected readonly timelineControlsExpanded = computed(() => {
+    if (this.activeView() === 'map') {
+      return this.mapViewControlsExpanded();
+    }
+    return this.timelineViewControlsExpanded();
+  });
   protected readonly activeTripsOnly = computed(() => {
     if (this.activeView() === 'errors') {
       return false;
@@ -1037,7 +1044,13 @@ export class AppComponent {
     this.expandedRouteShortNames.set(new Set());
   }
   protected toggleFilters(): void { this.filtersExpanded.update((value) => !value); }
-  protected toggleTimelineControls(): void { this.timelineControlsExpanded.update(value => !value); }
+  protected toggleTimelineControls(): void {
+    if (this.activeView() === 'map') {
+      this.mapViewControlsExpanded.update(value => !value);
+    } else {
+      this.timelineViewControlsExpanded.update(value => !value);
+    }
+  }
 
   protected delayLabel(seconds?: number): string {
     if (seconds === undefined) return '';
