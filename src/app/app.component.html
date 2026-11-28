@@ -371,6 +371,7 @@
             [gtfsDay]="metadata()!.feedVersion"
             [agencyCode]="selectedAgencyCode()"
             [agencyId]="agencyFilter()"
+            [activeTripsOnly]="activeTripsOnly()"
             [tripFocusRequest]="mapTripFocusRequest()"
             [externalMapUrl]="selectedMapUrl()"
             (estimatedPositionChange)="selectedPosition.set($event)"

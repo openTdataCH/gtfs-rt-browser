@@ -18,7 +18,9 @@ import { estimateTripPosition, parseTripPolyline, type TripPositionUpdate } from
         <div class="layer-manager-heading">
           Layers
           @if (agencyCode(); as code) {
-            <span class="ms-1 fw-normal text-secondary">({{ code }} · {{ agencyId() }})</span>
+            <span class="ms-1 fw-normal text-secondary">({{ code }} · {{ agencyId() }}@if (activeTripsOnly()) { · active })</span>
+          } @else if (activeTripsOnly()) {
+            <span class="ms-1 fw-normal text-secondary">(active)</span>
           }
         </div>
         <label>
@@ -110,6 +112,7 @@ export class MapComponent {
   readonly staticShapeEdgeIds = input<readonly number[] | undefined>(undefined);
   readonly agencyCode = input<string>();
   readonly agencyId = input<string>();
+  readonly activeTripsOnly = input(false);
   readonly tripFocusRequest = input(0);
   readonly externalMapUrl = input<string>();
   readonly resultShapesStatus = input<'loading' | 'ready' | 'error'>('loading');
