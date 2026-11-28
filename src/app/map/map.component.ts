@@ -35,14 +35,14 @@ import { estimateTripPosition, parseTripPolyline, type TripPositionUpdate } from
           <svg class="layer-swatch" viewBox="0 0 26 18" aria-hidden="true" focusable="false" [style.color]="layerColors.filtered">
             <polyline points="2,14 9,4 17,14 24,4" />
           </svg>
-          <span>Filtered Trips</span>
+          <span>GTFS-RT Trips</span>
         </label>
         <label>
           <input type="checkbox" [checked]="shapesVisible()" (change)="updateShapesVisibility($event)">
           <svg class="layer-swatch" viewBox="0 0 26 18" aria-hidden="true" focusable="false" [style.color]="layerColors.shapes">
             <polyline points="2,14 9,4 17,14 24,4" />
           </svg>
-          <span>GTFS-S Shapes</span>
+          <span>GTFS-S Trips</span>
         </label>
         @if (resultShapesStatus() === 'loading') {
           <div class="layer-status text-secondary" role="status">Loading filtered trip shapes…</div>
