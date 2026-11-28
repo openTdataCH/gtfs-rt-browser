@@ -44,6 +44,7 @@ interface FeedSource {
   readonly url: string;
   readonly error?: string;
   readonly snapshotTime?: string;
+  readonly snapshotLabel?: string;
 }
 
 interface TimelineRow {
@@ -128,6 +129,7 @@ export class AppComponent {
     ? formatBuildTime(this.buildInfo.builtAt)
     : undefined;
   protected readonly feedUrl = signal<string>(this.feedSource.url);
+  protected readonly snapshotLabel = this.feedSource.snapshotLabel;
   protected readonly parseState = signal<ParseState>(emptyParseState('idle'));
   protected readonly metadata = signal<FeedMetadataDto | undefined>(undefined);
   protected readonly feedNow = computed(() => {
@@ -1398,6 +1400,7 @@ function feedSourceFromQuery(search: string): FeedSource {
   }
   return {
     url: `${APP_URLS.gtfsRtSnapshot}/${match[1]}/${match[2]}/${match[3]}/GTFS_RT-${snapshot}.json`,
-    snapshotTime: `${match[4]}${match[5]}`
+    snapshotTime: `${match[4]}${match[5]}`,
+    snapshotLabel: `${match[1]}-${match[2]}-${match[3]} ${match[4]}:${match[5]}`
   };
 }

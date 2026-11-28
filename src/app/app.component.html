@@ -111,6 +111,14 @@
                 </div>
               </div>
             </div>
+            @if (snapshotLabel) {
+              <div class="d-flex align-items-center align-self-stretch border-start ps-3 ms-2">
+                <div class="timeline-count timeline-count-static">
+                  <span class="timeline-section-heading">Snapshot</span>
+                  <strong>{{ snapshotLabel }}</strong>
+                </div>
+              </div>
+            }
           </div>
           <div id="timeline-controls" [class.d-none]="!timelineControlsExpanded()">
           @if (timelineControlsExpanded()) {
