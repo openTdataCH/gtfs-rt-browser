@@ -20,7 +20,8 @@
     </label>
   </figcaption>
   <div #activityScroll class="activity-scroll" tabindex="0" role="region" aria-label="Hourly activity, scroll horizontally">
-    <table class="activity-table" [style.--snapshot-count]="snapshots.length" [style.--day-gap-count]="data.gapCount"
+    <table class="activity-table" [class.activity-same-hour]="sameHour"
+      [style.--snapshot-count]="snapshots.length" [style.--day-gap-count]="data.gapCount"
       aria-label="Active messages and trips by snapshot">
       <thead>
         <tr class="activity-plot-row" (pointerover)="showTooltip($event)" (pointerout)="hideHoveredTooltip($event)"
@@ -54,6 +55,11 @@
                       <span class="activity-static-marker" [style.bottom.%]="stack.scheduledHeight"></span>
                     }
                   }
+                  @if (sameHour) {
+                    <span class="activity-realtime-count" [style.top.%]="stack.realtimeHeight >= 45 ? 100 - stack.realtimeHeight : 0"
+                      aria-hidden="true">{{ stack.realtimeLabel }}</span>
+                    <span class="activity-coverage" [style.bottom.%]="stack.coverageBottom" aria-hidden="true">{{ stack.coverage }}</span>
+                  }
                 </div>
               </div>
             </td>
@@ -71,7 +77,9 @@
             <th scope="col" [class.activity-now]="stack.point.isNow" [class.activity-day-tick]="stack.startsDay"
               [class.activity-hour-tick]="stack.point.showHourLabel">
               @if (sameHour) {
-                <span class="activity-vertical-date">{{ stack.point.day + 'T00:00:00Z' | date:'d MMM':'UTC':'en-US' }}</span>
+                @let date = stack.point.day + 'T00:00:00Z';
+                <span class="activity-snapshot-date">{{ date | date:'d MMM':'UTC':'en-US' }}</span>
+                <span class="activity-weekday">{{ date | date:'EEE':'UTC':'en-US' }}</span>
               } @else if (stack.point.showHourLabel) {
                 <span class="activity-hour">{{ stack.point.time }}</span>
               }
@@ -89,7 +97,7 @@
                 <td class="activity-day-gap" aria-hidden="true"></td>
               }
               <td class="activity-date-cell activity-day-tick" [attr.colspan]="day.snapshotCount">
-                <span class="activity-date">{{ day.day + 'T00:00:00Z' | date:'d MMM':'UTC':'en-US' }}</span>
+                <span class="activity-date">{{ day.day + 'T00:00:00Z' | date:'EEE, d MMM':'UTC':'en-US' }}</span>
               </td>
             }
             <td class="activity-edge-space" aria-hidden="true"></td>
