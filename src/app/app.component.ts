@@ -197,7 +197,7 @@ export class AppComponent {
   private readonly organisationsByAgencyId = signal<ReadonlyMap<string, BusinessOrganisationDto>>(new Map());
   protected readonly stopsLookupError = signal<string | undefined>(undefined);
   private readonly shapesGraphMappings = signal<ShapesGraphMappings | undefined>(undefined);
-  private readonly agencyShapeEdges = signal<ReadonlyMap<string, readonly number[]>>(new Map());
+  private readonly scheduledTripsByAgency = signal<ReadonlyMap<string, readonly GtfsDayTripTimelineRow[]>>(new Map());
   protected readonly shapesGraphStatus = signal<'loading' | 'ready' | 'error'>('loading');
   protected readonly shapesGraphError = signal<string | undefined>(undefined);
   protected readonly staticTripState = signal<StaticTripState>({ status: 'idle' });
@@ -441,7 +441,35 @@ export class AppComponent {
     if (this.parseState().status !== 'complete') return [];
     const agencyId = this.agencyFilter();
     if (!agencyId || agencyId === '_no_agency') return undefined;
-    return this.agencyShapeEdges().get(agencyId) ?? [];
+    const trips = this.scheduledTripsByAgency().get(agencyId) ?? [];
+    return resultShapeEdgeIds(trips.map(trip => trip.trip_id), this.shapesGraphMappings());
+  });
+  protected readonly staticShapeEdgeIds = computed<readonly number[] | undefined>(() => {
+    if (this.parseState().status !== 'complete') {
+      return [];
+    }
+    if (!this.activeTripsOnly()) {
+      return this.selectedAgencyEdgeIds();
+    }
+
+    const tripsByAgency = this.scheduledTripsByAgency();
+    const agencyId = this.agencyFilter();
+    let tripGroups: Iterable<readonly GtfsDayTripTimelineRow[]>;
+    if (!agencyId || agencyId === '_no_agency') {
+      tripGroups = tripsByAgency.values();
+    } else {
+      tripGroups = [tripsByAgency.get(agencyId) ?? []];
+    }
+    const now = this.nowDayMinute();
+    const activeTripIds = new Set<string>();
+    for (const trips of tripGroups) {
+      for (const trip of trips) {
+        if (trip.departure_day_minutes <= now && now <= trip.arrival_day_minutes) {
+          activeTripIds.add(trip.trip_id);
+        }
+      }
+    }
+    return resultShapeEdgeIds(activeTripIds, this.shapesGraphMappings());
   });
   protected readonly selectedAgencyCode = computed(() => {
     const agencyId = this.agencyFilter();
@@ -692,7 +720,7 @@ export class AppComponent {
     this.agenciesById.set(new Map());
     this.organisationsByAgencyId.set(new Map());
     this.shapesGraphMappings.set(undefined);
-    this.agencyShapeEdges.set(new Map());
+    this.scheduledTripsByAgency.set(new Map());
     this.shapesGraphStatus.set('loading'); this.shapesGraphError.set(undefined);
     this.staticTripState.set({ status: 'idle' });
     if (this.feedSource.error) {
@@ -763,7 +791,7 @@ export class AppComponent {
         if (event.type === 'stops-error') this.stopsLookupError.set(event.message);
         if (event.type === 'shapes-graph') {
           this.shapesGraphMappings.set(event.mappings);
-          this.agencyShapeEdges.set(event.agencyEdgeIds);
+          this.scheduledTripsByAgency.set(event.tripsByAgency);
           this.shapesGraphStatus.set('ready');
         }
         if (event.type === 'shapes-graph-error') {

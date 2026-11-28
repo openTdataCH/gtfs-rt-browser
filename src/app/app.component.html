@@ -374,7 +374,8 @@
             [tripFocusRequest]="mapTripFocusRequest()"
             [externalMapUrl]="selectedMapUrl()"
             (estimatedPositionChange)="selectedPosition.set($event)"
-            [resultEdgeIds]="filteredShapeEdgeIds()" [agencyEdgeIds]="selectedAgencyEdgeIds()" [resultShapesStatus]="shapesGraphStatus()"
+            [resultEdgeIds]="filteredShapeEdgeIds()" [agencyEdgeIds]="selectedAgencyEdgeIds()"
+            [staticShapeEdgeIds]="staticShapeEdgeIds()" [resultShapesStatus]="shapesGraphStatus()"
             [resultShapesError]="shapesGraphError()" />
         </aside>
         } @else if (activeView() === 'timeline' || (activeView() === 'errors' && selected())) {

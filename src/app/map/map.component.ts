@@ -102,6 +102,7 @@ export class MapComponent {
   readonly estimatedPositionChange = output<TripPositionUpdate>();
   readonly resultEdgeIds = input<readonly number[]>([]);
   readonly agencyEdgeIds = input<readonly number[] | undefined>(undefined);
+  readonly staticShapeEdgeIds = input<readonly number[] | undefined>(undefined);
   readonly agencyCode = input<string>();
   readonly agencyId = input<string>();
   readonly tripFocusRequest = input(0);
@@ -126,7 +127,7 @@ export class MapComponent {
   private readonly shapeCache = new Map<string, Position[]>();
   private loadTimeout?: ReturnType<typeof setTimeout>;
   private appliedResultEdgeIds = new Set<number>();
-  private appliedAgencyEdgeIds = new Set<number>();
+  private appliedStaticEdgeIds = new Set<number>();
   private agencyOverviewActive = false;
   private cameraAgencyId?: string;
   private focusedTripId?: string;
@@ -135,7 +136,7 @@ export class MapComponent {
 
   constructor() {
     effect(() => this.updateResultShapeEdges(this.resultEdgeIds()));
-    effect(() => this.updateAgencyShapeEdges(this.agencyEdgeIds()));
+    effect(() => this.updateStaticShapeEdges(this.staticShapeEdgeIds()));
     effect(() => {
       const agencyId = this.agencyId() ?? '';
       const edgeIds = this.agencyEdgeIds();
@@ -200,7 +201,7 @@ export class MapComponent {
     this.popup = undefined;
     this.libreMap = undefined;
     this.appliedResultEdgeIds.clear();
-    this.appliedAgencyEdgeIds.clear();
+    this.appliedStaticEdgeIds.clear();
     this.state.set('loading');
     this.graphError.set(false);
     this.loadTimeout = setTimeout(() => this.state.set('error'), 20_000);
@@ -287,11 +288,11 @@ export class MapComponent {
     this.appliedResultEdgeIds = this.updateShapeEdges(edgeIds, 'inResults', this.appliedResultEdgeIds);
   }
 
-  private updateAgencyShapeEdges(edgeIds: readonly number[] | undefined): void {
-    this.appliedAgencyEdgeIds = this.updateShapeEdges(edgeIds ?? [], 'inAgency', this.appliedAgencyEdgeIds);
+  private updateStaticShapeEdges(edgeIds: readonly number[] | undefined): void {
+    this.appliedStaticEdgeIds = this.updateShapeEdges(edgeIds ?? [], 'inStaticSelection', this.appliedStaticEdgeIds);
     if (this.libreMap?.getLayer('shapes-graph')) {
       this.libreMap.setPaintProperty('shapes-graph', 'line-opacity', edgeIds === undefined ? 0.5
-        : ['case', ['boolean', ['feature-state', 'inAgency'], false], 0.5, 0]);
+        : ['case', ['boolean', ['feature-state', 'inStaticSelection'], false], 0.5, 0]);
     }
   }
 
@@ -348,11 +349,10 @@ export class MapComponent {
       paint: {
         'line-color': this.layerColors.shapes,
         'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.5, 14, 4],
-        'line-opacity': this.agencyEdgeIds() === undefined ? 0.5
-          : ['case', ['boolean', ['feature-state', 'inAgency'], false], 0.5, 0]
+        'line-opacity': 0.5
       }
     });
-    this.updateAgencyShapeEdges(this.agencyEdgeIds());
+    this.updateStaticShapeEdges(this.staticShapeEdgeIds());
     map.addLayer({
       id: 'result-shapes', type: 'line', source: 'shapes-graph', 'source-layer': 'trgraph',
       layout: {

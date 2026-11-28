@@ -2,7 +2,7 @@
 
 import GtfsRealtimeBindings, { transit_realtime } from 'gtfs-realtime-bindings';
 import { APP_URLS, withGtfsDay } from '../../config';
-import { agencyShapeEdgeIds, parseShapesGraphMappings } from '../../map/shapes-graph';
+import { parseShapesGraphMappings, scheduledTripsByAgency } from '../../map/shapes-graph';
 import {
   BusinessOrganisationDto, FeedMetadataDto, GoRealtimeDto, StopScheduleRelationship, StopTimeEventDto,
   StopTimeUpdateDto, TripScheduleRelationship, TripTimelineUpdateDto, TripUpdateDto
@@ -111,8 +111,8 @@ async function parseFeed(url: string): Promise<void> {
       const mappings = parseShapesGraphMappings(mappingData, tripIds);
       const dayTrips = 'timelines' in timelineResult
         ? timelineResult.timelines.find(({ day }) => day === feedDay)?.timelines.rows ?? [] : [];
-      const agencyEdgeIds = agencyShapeEdgeIds(dayTrips, routesLookup.rows, mappings);
-      postMessage({ type: 'shapes-graph', mappings, agencyEdgeIds });
+      const tripsByAgency = scheduledTripsByAgency(dayTrips, routesLookup.rows);
+      postMessage({ type: 'shapes-graph', mappings, tripsByAgency });
     }).catch((error: unknown) => postMessage({
       type: 'shapes-graph-error',
       message: error instanceof Error ? error.message : 'Unable to load shapes graph mappings.'
