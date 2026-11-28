@@ -20,11 +20,6 @@ interface ActivityTooltip {
   readonly below: boolean;
 }
 
-interface EarlierHour {
-  readonly day: string;
-  readonly hour: number;
-}
-
 @Component({
   selector: 'app-gtfs-rt-comparison',
   imports: [DatePipe, DecimalPipe],
@@ -56,12 +51,9 @@ export class GtfsRtComparisonComponent {
   private readonly reportedPoints = computed(() => {
     const agencyId = this.agencyId();
     const showAllHours = this.showAllHours();
-    let comparison: EarlierHour | undefined = undefined;
-    if (this.compareSameHour()) {
-      comparison = { day: this.day(), hour: this.comparisonHour() };
-    }
+    const comparisonHour = this.compareSameHour() ? this.comparisonHour() : undefined;
     const months = Array.from(this.reports().entries()).sort(([left], [right]) => left.localeCompare(right));
-    const points = months.flatMap(([month, report]) => reportMonthPoints(month, report, agencyId, showAllHours, comparison));
+    const points = months.flatMap(([month, report]) => reportMonthPoints(month, report, agencyId, showAllHours, comparisonHour));
     return points;
   });
 
@@ -283,7 +275,7 @@ export class GtfsRtComparisonComponent {
 }
 
 function reportMonthPoints(
-  month: string, report: GtfsRtStaticMonthlyReportDto, agencyId: string, showAllHours: boolean, comparison?: EarlierHour
+  month: string, report: GtfsRtStaticMonthlyReportDto, agencyId: string, showAllHours: boolean, comparisonHour?: number
 ): ActivityPoint[] {
   const points: ActivityPoint[] = [];
   const reportDays = report.report_days;
@@ -293,17 +285,12 @@ function reportMonthPoints(
 
   let firstHour = showAllHours ? 0 : 6;
   let endHour = showAllHours ? 23 : 20;
-  if (comparison !== undefined) {
-    firstHour = comparison.hour;
-    endHour = comparison.hour;
+  if (comparisonHour !== undefined) {
+    firstHour = comparisonHour;
+    endHour = comparisonHour;
   }
   for (const dayKey of Object.keys(reportDays).sort()) {
     const day = `${month}-${dayKey}`;
-    if (comparison !== undefined) {
-      if (day >= comparison.day) {
-        continue;
-      }
-    }
     const date = new Date(`${day}T00:00:00Z`);
     if ([0, 6].includes(date.getUTCDay())) {
       continue;
@@ -325,7 +312,7 @@ function reportMonthPoints(
       const hourLabel = String(hour).padStart(2, '0');
       const snapshotKey = `${hourLabel}00`;
       const snapshot = snapshots[snapshotKey];
-      if (comparison !== undefined) {
+      if (comparisonHour !== undefined) {
         if (snapshot === undefined) {
           continue;
         }

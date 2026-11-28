@@ -13,8 +13,8 @@
         [checked]="showAllHours()" [disabled]="sameHour" (change)="showAllHours.set(allHours.checked)">
       <span>0–24</span>
     </label>
-    <label class="d-inline-flex align-items-center gap-2" title="Compare earlier days at this hour">
-      <input #hourOnly type="checkbox" class="form-check-input mt-0" [attr.aria-label]="'Compare earlier days at ' + comparisonHourLabel()"
+    <label class="d-inline-flex align-items-center gap-2" title="Compare reports at this hour">
+      <input #hourOnly type="checkbox" class="form-check-input mt-0" [attr.aria-label]="'Compare reports at ' + comparisonHourLabel()"
         [checked]="sameHour" (change)="compareSameHour.set(hourOnly.checked)">
       <span>{{ comparisonHourLabel() }}</span>
     </label>
