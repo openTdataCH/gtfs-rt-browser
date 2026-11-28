@@ -42,7 +42,7 @@ export class GtfsRtComparisonComponent {
   private readonly percentFormat = new Intl.NumberFormat(this.locale, { style: 'percent', maximumFractionDigits: 1 });
   protected readonly tooltip = signal<ActivityTooltip | undefined>(undefined);
   protected readonly showAllHours = signal(false);
-  protected readonly compareSameHour = signal(false);
+  protected readonly highlightHour = signal(false);
   protected readonly comparisonHourLabel = computed(() => {
     const hour = String(this.comparisonHour()).padStart(2, '0');
     return `${hour}:00`;
@@ -51,9 +51,8 @@ export class GtfsRtComparisonComponent {
   private readonly reportedPoints = computed(() => {
     const agencyId = this.agencyId();
     const showAllHours = this.showAllHours();
-    const comparisonHour = this.compareSameHour() ? this.comparisonHour() : undefined;
     const months = Array.from(this.reports().entries()).sort(([left], [right]) => left.localeCompare(right));
-    const points = months.flatMap(([month, report]) => reportMonthPoints(month, report, agencyId, showAllHours, comparisonHour));
+    const points = months.flatMap(([month, report]) => reportMonthPoints(month, report, agencyId, showAllHours));
     return points;
   });
 
@@ -100,6 +99,7 @@ export class GtfsRtComparisonComponent {
   protected readonly chart = computed(() => {
     const maximum = this.axisMaximum();
     const addDayGaps = !this.showAllHours();
+    const highlightedTime = this.highlightHour() ? this.comparisonHourLabel() : undefined;
     const days: { day: string; snapshotCount: number; gapBefore: boolean }[] = [];
     let gapCount = 0;
     const snapshots = this.points().map(point => {
@@ -134,16 +134,19 @@ export class GtfsRtComparisonComponent {
         coverage = this.percentFormat.format(ratio);
       }
 
+      let dimmed = false;
+      if (highlightedTime !== undefined) {
+        dimmed = point.isNow ? false : point.time !== highlightedTime;
+      }
+
       const realtimeLabel = this.countLabel(point.realtime);
       const scheduledLabel = this.countLabel(point.scheduled);
-      const barHeight = Math.max(realtimeHeight, scheduledHeight);
-      const coverageBottom = barHeight < 22 ? barHeight : 0;
       let heading = `${point.day} ${point.time}`;
       if (point.isNow) {
         heading = `Selected · ${heading}`;
       }
       const description = `${heading}\nActive GTFS-RT messages: ${realtimeLabel}\nActive GTFS-S trips: ${scheduledLabel}\nCoverage: ${coverage}`;
-      return { point, realtimeHeight, scheduledHeight, realtimeLabel, coverage, coverageBottom, description, startsDay, gapBefore };
+      return { point, realtimeHeight, scheduledHeight, description, startsDay, gapBefore, dimmed };
     });
     return { snapshots, days, gapCount };
   });
@@ -277,7 +280,7 @@ export class GtfsRtComparisonComponent {
 }
 
 function reportMonthPoints(
-  month: string, report: GtfsRtStaticMonthlyReportDto, agencyId: string, showAllHours: boolean, comparisonHour?: number
+  month: string, report: GtfsRtStaticMonthlyReportDto, agencyId: string, showAllHours: boolean
 ): ActivityPoint[] {
   const points: ActivityPoint[] = [];
   const reportDays = report.report_days;
@@ -285,12 +288,8 @@ function reportMonthPoints(
     return points;
   }
 
-  let firstHour = showAllHours ? 0 : 6;
-  let endHour = showAllHours ? 23 : 20;
-  if (comparisonHour !== undefined) {
-    firstHour = comparisonHour;
-    endHour = comparisonHour;
-  }
+  const firstHour = showAllHours ? 0 : 6;
+  const endHour = showAllHours ? 23 : 20;
   for (const dayKey of Object.keys(reportDays).sort()) {
     const day = `${month}-${dayKey}`;
     const date = new Date(`${day}T00:00:00Z`);
@@ -314,11 +313,6 @@ function reportMonthPoints(
       const hourLabel = String(hour).padStart(2, '0');
       const snapshotKey = `${hourLabel}00`;
       const snapshot = snapshots[snapshotKey];
-      if (comparisonHour !== undefined) {
-        if (snapshot === undefined) {
-          continue;
-        }
-      }
       const realtimeByAgency = realtimeSnapshots?.[snapshotKey];
       let realtime = snapshot?.total_active_rows_no;
       if (agencyId !== '') {
@@ -350,7 +344,7 @@ function coverageRatio(point: ActivityPoint): number | undefined {
   if (point.scheduled <= 0) {
     return undefined;
   }
-  const ratio = point.realtime / point.scheduled;
+  const ratio = Math.min(point.realtime / point.scheduled, 1);
   return ratio;
 }
 
