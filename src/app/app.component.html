@@ -66,6 +66,22 @@
           </button>
           <div class="timeline-controls">
           <div class="timeline-shared-filters align-items-start border-bottom bg-white" aria-label="Timeline time and filters">
+            @if (snapshotLabel) {
+              <div class="timeline-now-control align-self-stretch justify-content-center timeline-now-section">
+                <div class="timeline-count timeline-count-static">
+                  <span class="timeline-section-heading">Snapshot</span>
+                  <strong>{{ snapshotLabel }}</strong>
+                </div>
+                <div class="btn-group" role="group" aria-label="Browse snapshots">
+                  <button type="button" class="btn btn-outline-secondary btn-sm timeline-now-step" title="Previous snapshot"
+                    aria-label="Previous snapshot" [disabled]="!snapshotNeighbors().previous"
+                    (click)="openSnapshot(snapshotNeighbors().previous)">←</button>
+                  <button type="button" class="btn btn-outline-secondary btn-sm timeline-now-step" title="Next snapshot"
+                    aria-label="Next snapshot" [disabled]="!snapshotNeighbors().next"
+                    (click)="openSnapshot(snapshotNeighbors().next)">→</button>
+                </div>
+              </div>
+            }
             <section class="timeline-now-section" aria-label="Timeline time">
               <div class="timeline-now-control">
                 <div class="timeline-now-row">
@@ -111,22 +127,6 @@
                 </div>
               </div>
             </div>
-            @if (snapshotLabel) {
-              <div class="timeline-now-control align-self-stretch justify-content-center border-start ps-3 ms-2">
-                <div class="timeline-count timeline-count-static">
-                  <span class="timeline-section-heading">Snapshot</span>
-                  <strong>{{ snapshotLabel }}</strong>
-                </div>
-                <div class="btn-group" role="group" aria-label="Browse snapshots">
-                  <button type="button" class="btn btn-outline-secondary btn-sm timeline-now-step" title="Previous snapshot"
-                    aria-label="Previous snapshot" [disabled]="!snapshotNeighbors().previous"
-                    (click)="openSnapshot(snapshotNeighbors().previous)">←</button>
-                  <button type="button" class="btn btn-outline-secondary btn-sm timeline-now-step" title="Next snapshot"
-                    aria-label="Next snapshot" [disabled]="!snapshotNeighbors().next"
-                    (click)="openSnapshot(snapshotNeighbors().next)">→</button>
-                </div>
-              </div>
-            }
           </div>
           <div id="timeline-controls" [class.d-none]="!timelineControlsExpanded()">
           @if (timelineControlsExpanded()) {
