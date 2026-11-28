@@ -15,7 +15,12 @@ import { estimateTripPosition, parseTripPolyline, type TripPositionUpdate } from
     <section class="trip-map" aria-label="Selected trip stops map">
       <div #container class="map-container" aria-label="Interactive map"></div>
       <div class="layer-manager" role="group" aria-label="Map layers">
-        <div class="layer-manager-heading">Layers</div>
+        <div class="layer-manager-heading">
+          Layers
+          @if (agencyCode(); as code) {
+            <span class="ms-1 fw-normal text-secondary">({{ code }} · {{ agencyId() }})</span>
+          }
+        </div>
         <label>
           <input type="checkbox" [checked]="selectedTripVisible()" (change)="updateSelectedTripVisibility($event)">
           <svg class="layer-swatch" viewBox="0 0 26 18" aria-hidden="true" focusable="false" [style.color]="layerColors.selected">
@@ -35,7 +40,7 @@ import { estimateTripPosition, parseTripPolyline, type TripPositionUpdate } from
           <svg class="layer-swatch" viewBox="0 0 26 18" aria-hidden="true" focusable="false" [style.color]="layerColors.shapes">
             <polyline points="2,14 9,4 17,14 24,4" />
           </svg>
-          <span>GTFS-S Shapes@if (agencyCode(); as code) { ({{ code }} · {{ agencyId() }}) }</span>
+          <span>GTFS-S Shapes</span>
         </label>
         @if (resultShapesStatus() === 'loading') {
           <div class="layer-status text-secondary" role="status">Loading filtered trip shapes…</div>
