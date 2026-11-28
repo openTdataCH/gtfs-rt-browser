@@ -74,6 +74,7 @@
   color: #0a58ca; font-size: 1rem; font-weight: 700; white-space: nowrap;
 }
 .timeline-count-static { border-color: #dee2e6; background: #f8f9fa; color: #495057; }
+.timeline-snapshot-label { padding-block: .25rem; line-height: 1.5; }
 .timeline-table {
   position: relative; display: grid; grid-template-columns: 20rem var(--timeline-width);
   width: max-content; min-width: 100%; background: #fff;
