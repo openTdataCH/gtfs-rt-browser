@@ -23,7 +23,7 @@ export class GtfsRtMonthlyReportService {
     const year = date.getUTCFullYear();
     const month = String(date.getUTCMonth() + 1).padStart(2, '0');
     const reportMonth = `${year}-${month}`;
-    const url = `${APP_URLS.gtfsRtStaticMonthlyReports}/${year}/gtfs_rt_static_report-${reportMonth}.json`;
+    const url = `${APP_URLS.gtfsRtStaticReports}/${year}/gtfs_rt_static_report-${reportMonth}.json`;
 
     try {
       const response = await fetch(url, { signal, cache: 'no-cache' });
