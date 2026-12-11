@@ -7,6 +7,8 @@ import {
   BusinessOrganisationDto, FeedMetadataDto, GoRealtimeDto, StopScheduleRelationship, StopTimeEventDto,
   StopTimeUpdateDto, TripScheduleRelationship, TripTimelineUpdateDto, TripUpdateDto
 } from '../dto';
+import type { GtfsRtFeedSource, GtfsRtParseRequest } from '../dto/feed-source.dto';
+import type { GtfsRtStaticSnapshotReportDto } from '../dto/monthly-report.dto';
 import {
   AgencyJSON, GtfsDbLookupAgency, GtfsDbLookupRoutes, GtfsDbLookupStops, GtfsStaticDbCatalogItemJSON,
   GtfsStaticDbCatalogJSON, GtfsDayTripTimelineResponse,
@@ -213,6 +215,39 @@ async function parseFeed(url: string): Promise<void> {
     postMessage({ type: 'worker-done' });
   } catch (error: unknown) {
     postMessage({ type: 'error', message: error instanceof Error ? error.message : 'Unknown GTFS-RT parsing error.' });
+  }
+}
+
+async function resolveFeedUrl(source: GtfsRtFeedSource): Promise<string> {
+  if (source.snapshotId === undefined) {
+    return source.url;
+  }
+
+  const snapshotId = source.snapshotId;
+  const [year, month, day] = snapshotId.split('-');
+  const datePath = `${year}/${month}/${day}`;
+  const reportUrl = `${APP_URLS.gtfsRtStaticReports}/${datePath}/gtfs_rt_static_report-${snapshotId}.json`;
+
+  try {
+    const response = await fetch(reportUrl, { cache: 'no-cache' });
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status} ${response.statusText}`);
+    }
+
+    const report: GtfsRtStaticSnapshotReportDto | null = await response.json();
+    const filename = report?.metadata?.gtfs_rt_filename;
+    if (typeof filename !== 'string' || filename.trim() === '') {
+      throw new Error('Missing metadata.gtfs_rt_filename.');
+    }
+
+    const snapshotUrl = `${APP_URLS.gtfsRtSnapshot}/${datePath}/${encodeURIComponent(filename)}`;
+    return snapshotUrl;
+  } catch (error: unknown) {
+    let reason = 'Unknown error';
+    if (error instanceof Error) {
+      reason = error.message;
+    }
+    throw new Error(`Could not load GTFS-RT snapshot report ${snapshotId}: ${reason}`);
   }
 }
 
