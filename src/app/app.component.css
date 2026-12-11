@@ -74,7 +74,14 @@
   color: #0a58ca; font-size: 1rem; font-weight: 700; white-space: nowrap;
 }
 .timeline-count-static { border-color: #dee2e6; background: #f8f9fa; color: #495057; }
-.timeline-snapshot-label { padding-block: .25rem; line-height: 1.5; }
+.timeline-snapshot-label {
+  padding-block: .25rem;
+  line-height: 1.5;
+  border-color: #d39e00;
+  background: #ffc107;
+  color: #402900;
+}
+.timeline-snapshot-label .timeline-section-heading { color: inherit; }
 .timeline-table {
   position: relative; display: grid; grid-template-columns: 20rem var(--timeline-width);
   width: max-content; min-width: 100%; background: #fff;
