@@ -18,6 +18,10 @@ interface SnapshotMetadataDto {
   readonly tripNOK_NOJP_no: number;
 }
 
+export interface GtfsRtStaticSnapshotReportDto {
+  readonly metadata: SnapshotMetadataDto;
+}
+
 interface SnapshotComparisonDto {
   readonly compare_type: 'h' | 'w' | 'w_p';
   readonly map_days: Record<string, number>;
