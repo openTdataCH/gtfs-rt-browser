@@ -15,7 +15,6 @@ import {
   GtfsDayTripTimelineRow, RouteJSON
 } from '../../gtfs-static/dto';
 
-interface ParseRequest { type: 'parse'; url: string; }
 interface DecodedFeed {
   readonly feed: transit_realtime.FeedMessage;
   readonly feedVersion: string;
@@ -32,12 +31,15 @@ interface LookupIndex {
 }
 const CHUNK_SIZE = 250;
 
-addEventListener('message', ({ data }: MessageEvent<ParseRequest>) => {
-  if (data.type === 'parse') void parseFeed(data.url);
+addEventListener('message', ({ data }: MessageEvent<GtfsRtParseRequest>) => {
+  if (data.type === 'parse') {
+    void parseFeed(data.source);
+  }
 });
 
-async function parseFeed(url: string): Promise<void> {
+async function parseFeed(source: GtfsRtFeedSource): Promise<void> {
   try {
+    const url = await resolveFeedUrl(source);
     // All three sources are required before the GTFS-RT feed can be parsed.
     const [catalog, businessOrganisations, goRealtime] = await Promise.all([
       fetchGtfsCatalog(),
@@ -559,7 +561,13 @@ function isLookup(value: unknown, name: string): boolean {
 }
 
 async function decodeFeed(response: Response): Promise<DecodedFeed> {
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  const buffer = await response.arrayBuffer();
+  let bytes = new Uint8Array(buffer);
+  if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
+    const decompressed = new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'));
+    const decompressedBuffer = await new Response(decompressed).arrayBuffer();
+    bytes = new Uint8Array(decompressedBuffer);
+  }
   const contentType = response.headers.get('content-type')?.toLocaleLowerCase() ?? '';
   const isJsonMime = contentType.includes('application/json') || contentType.includes('+json');
   const isJsonBody = firstNonWhitespaceByte(bytes) === 0x7b || firstNonWhitespaceByte(bytes) === 0x5b;

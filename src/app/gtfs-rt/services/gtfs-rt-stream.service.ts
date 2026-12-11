@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { AgencyJSON, GtfsDayTripTimelineRow, RouteJSON, StopJSON } from '../../gtfs-static/dto';
 import { BusinessOrganisationDto, FeedMetadataDto, TripTimelineUpdateDto, TripUpdateDto } from '../dto';
+import type { GtfsRtFeedSource, GtfsRtParseRequest } from '../dto/feed-source.dto';
 import { TripUpdate } from '../models';
 import type { ShapesGraphMappings } from '../../map/shapes-graph';
 
@@ -39,7 +40,7 @@ type WorkerResponse =
 
 @Injectable({ providedIn: 'root' })
 export class GtfsRtStreamService {
-  public streamTripUpdates(url: string): Observable<GtfsRtStreamEvent> {
+  public streamTripUpdates(source: GtfsRtFeedSource): Observable<GtfsRtStreamEvent> {
     return new Observable((subscriber) => {
       const worker = new Worker(new URL('../workers/gtfs-rt-parser.worker', import.meta.url), { type: 'module' });
 
@@ -55,7 +56,8 @@ export class GtfsRtStreamService {
         }
       };
       worker.onerror = (event) => subscriber.error(new Error(event.message || 'GTFS-RT parser worker failed.'));
-      worker.postMessage({ type: 'parse', url });
+      const request: GtfsRtParseRequest = { type: 'parse', source };
+      worker.postMessage(request);
       return () => worker.terminate();
     });
   }

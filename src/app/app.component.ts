@@ -10,6 +10,7 @@ import { MapComponent } from './map/map.component';
 import type { TripPositionUpdate } from './map/trip-position';
 import { resultShapeEdgeIds, type ShapesGraphMappings } from './map/shapes-graph';
 import { BusinessOrganisationDto, FeedMetadataDto } from './gtfs-rt/dto';
+import type { GtfsRtFeedSource } from './gtfs-rt/dto/feed-source.dto';
 import type { GtfsRtStaticMonthlyReportDto } from './gtfs-rt/dto/monthly-report.dto';
 import { StopTimeUpdate, TripUpdate } from './gtfs-rt/models';
 import { GtfsRtStreamService } from './gtfs-rt/services';
@@ -40,13 +41,11 @@ interface AppBuildInfo {
   readonly builtAt: string;
 }
 
-interface FeedSource {
-  readonly url: string;
+type FeedSource = GtfsRtFeedSource & {
   readonly error?: string;
-  readonly snapshotId?: string;
   readonly snapshotTime?: string;
   readonly snapshotLabel?: string;
-}
+};
 
 interface TimelineRow {
   readonly item: TripUpdate;
@@ -129,7 +128,6 @@ export class AppComponent {
   protected readonly buildTimeLabel = this.buildInfo
     ? formatBuildTime(this.buildInfo.builtAt)
     : undefined;
-  protected readonly feedUrl = signal<string>(this.feedSource.url);
   protected readonly snapshotLabel = this.feedSource.snapshotLabel;
   protected readonly parseState = signal<ParseState>(emptyParseState('idle'));
   protected readonly metadata = signal<FeedMetadataDto | undefined>(undefined);
@@ -171,14 +169,13 @@ export class AppComponent {
       return { previous, next };
     }
 
-    for (const report of this.monthlyActivityReports().values()) {
-      for (const snapshots of Object.values(report.report_days ?? {})) {
-        for (const entry of Object.values(snapshots)) {
-          const match = /^GTFS_RT-(\d{4}-\d{2}-\d{2}-(?:[01]\d|2[0-3])[0-5]\d)\.json(?:\.gz)?$/.exec(entry.gtfs_rt_filename);
-          if (!match) {
+    for (const [month, report] of this.monthlyActivityReports()) {
+      for (const [day, snapshots] of Object.entries(report.report_days ?? {})) {
+        for (const [time, entry] of Object.entries(snapshots)) {
+          if (!entry.gtfs_rt_filename) {
             continue;
           }
-          const snapshot = match[1];
+          const snapshot = `${month}-${day}-${time}`;
           if (snapshot < current && (previous === undefined || snapshot > previous)) {
             previous = snapshot;
           }
@@ -736,7 +733,7 @@ export class AppComponent {
     }
     this.startedAt = performance.now();
     this.parseState.set(emptyParseState('loading'));
-    this.feedSubscription = this.stream.streamTripUpdates(this.feedUrl()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.feedSubscription = this.stream.streamTripUpdates(this.feedSource).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (event) => {
         if (event.type === 'initial-lookups-ready') {
           const controller = new AbortController();
@@ -1463,10 +1460,14 @@ function statusFromQuery(value: string | null): string {
 function feedSourceFromQuery(search: string): FeedSource {
   const params = new URLSearchParams(search);
   const explicitUrl = params.get('gtfs-rt-url')?.trim();
-  if (explicitUrl) return { url: explicitUrl };
+  if (explicitUrl) {
+    return { url: explicitUrl };
+  }
 
   const snapshot = params.get('gtfs-rt-snapshot')?.trim();
-  if (!snapshot) return { url: APP_URLS.gtfsRtFeed };
+  if (!snapshot) {
+    return { url: APP_URLS.gtfsRtFeed };
+  }
   const match = /^(\d{4})-(\d{2})-(\d{2})-([01]\d|2[0-3])([0-5]\d)$/.exec(snapshot);
   const date = match && new Date(`${match[1]}-${match[2]}-${match[3]}T00:00:00Z`);
   if (!match || !date || Number.isNaN(date.getTime())
@@ -1477,7 +1478,6 @@ function feedSourceFromQuery(search: string): FeedSource {
     };
   }
   return {
-    url: `${APP_URLS.gtfsRtSnapshot}/${match[1]}/${match[2]}/${match[3]}/GTFS_RT-${snapshot}.json`,
     snapshotId: snapshot,
     snapshotTime: `${match[4]}${match[5]}`,
     snapshotLabel: `${match[1]}-${match[2]}-${match[3]} ${match[4]}:${match[5]}`
