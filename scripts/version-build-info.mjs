@@ -14,7 +14,9 @@ if (!scriptReference.test(html)) throw new Error('Build metadata script missing 
 const appHtml = html.replace(scriptReference, `src="build-info.js?v=${version}"`);
 writeFileSync(indexPath, appHtml, 'utf8');
 
-// Serve direct visits to the map route on static hosts.
-const mapDirectory = join(outputDirectory, 'map');
-mkdirSync(mapDirectory, { recursive: true });
-writeFileSync(join(mapDirectory, 'index.html'), appHtml, 'utf8');
+// Serve direct visits to view routes on static hosts.
+for (const view of ['activity', 'map']) {
+  const viewDirectory = join(outputDirectory, view);
+  mkdirSync(viewDirectory, { recursive: true });
+  writeFileSync(join(viewDirectory, 'index.html'), appHtml, 'utf8');
+}
