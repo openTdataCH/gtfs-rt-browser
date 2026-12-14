@@ -51,7 +51,7 @@
 }
 .workspace, .list-pane, .detail-pane, .message-viewport { min-height: 0; }
 .activity-pane { min-width: 0; min-height: 0; overflow: auto; --activity-plot-height: clamp(12rem, 40dvh, 28rem); }
-.activity-pane .timeline-shared-filters { padding: .5rem 1rem; }
+.activity-selection { padding: .5rem 1rem; }
 .agency-activity-legend { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
 .agency-activity-legend > span { display: inline-flex; align-items: center; gap: .35rem; }
 .agency-activity-filter { width: min(100%, 15rem); }
@@ -255,7 +255,7 @@ th { white-space: nowrap; background: #f8f9fa; }
     grid-template-rows: auto minmax(0, 1fr);
     overflow: hidden;
   }
-  .activity-pane .timeline-shared-filters { grid-column: 1 / -1; }
+  .activity-selection { grid-column: 1 / -1; }
   .activity-chart-pane, .agency-activity-pane { grid-row: 2; min-width: 0; min-height: 0; }
   .agency-activity-pane { grid-column: 1; display: flex; flex-direction: column; overflow: hidden; }
   .agency-activity-list { min-height: 0; overflow-y: auto; }

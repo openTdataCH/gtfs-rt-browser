@@ -132,6 +132,7 @@ export class AppComponent {
   private readonly agencyPicker = viewChild<ElementRef<HTMLDivElement>>('agencyPicker');
   private readonly agencyResults = viewChild<ElementRef<HTMLUListElement>>('agencyResults');
   private readonly agencyActivityList = viewChild<ElementRef<HTMLUListElement>>('agencyActivityList');
+  protected readonly activityComparison = viewChild(GtfsRtComparisonComponent);
   private readonly initialQuery = new URLSearchParams(window.location.search);
   private readonly query = signal(window.location.search);
   private readonly timeOverride = computed(() => {
