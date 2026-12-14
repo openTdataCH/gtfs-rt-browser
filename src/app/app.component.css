@@ -65,6 +65,16 @@
 .agency-activity-row:hover { background: var(--bs-tertiary-bg); }
 .agency-activity-row:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: -2px; }
 .agency-activity-row.selected { background: #e9f2ff; }
+.agency-activity-list .agency-activity-row { padding-inline-start: 2.125rem; }
+.agency-activity-clear {
+  position: absolute; inset-inline-start: .125rem; inset-block-start: 50%; transform: translateY(-50%);
+  display: grid; place-items: center; inline-size: 1.5rem; block-size: 1.5rem; padding: 0;
+}
+.agency-activity-summary { flex: 1 1 18rem; min-width: 0; max-width: 30rem; }
+.agency-activity-summary .agency-activity-row {
+  grid-template-columns: auto minmax(0, 1fr); padding-inline: .5rem;
+  border: 1px solid var(--bs-border-color); border-radius: .375rem;
+}
 .agency-activity-name { font-weight: 600; overflow-wrap: anywhere; }
 .agency-activity-measure {
   position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 7rem; align-items: center;
