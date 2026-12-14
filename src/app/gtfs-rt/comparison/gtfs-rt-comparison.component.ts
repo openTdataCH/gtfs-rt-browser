@@ -87,6 +87,33 @@ export class GtfsRtComparisonComponent {
     return points;
   });
 
+  readonly adjacentMeasurements = computed(() => {
+    const selection = this.selectedMeasurement();
+    let selectedTime = this.day() + this.time();
+    if (selection !== undefined) {
+      selectedTime = selection.day + selection.time;
+    }
+
+    let previous: ActivityPoint | undefined;
+    let next: ActivityPoint | undefined;
+    for (const point of this.points()) {
+      if (!point.isNow) {
+        const count = point.realtime ?? point.scheduled;
+        if (count === undefined) {
+          continue;
+        }
+      }
+      const pointTime = point.day + point.time;
+      if (pointTime < selectedTime) {
+        previous = point;
+      } else if (pointTime > selectedTime) {
+        next = point;
+        break;
+      }
+    }
+    return { previous, next };
+  });
+
   protected readonly axisMaximum = computed(() => {
     let largest = 0;
     for (const point of this.points()) {
@@ -198,6 +225,28 @@ export class GtfsRtComparisonComponent {
     if (!selected) {
       return;
     }
+    this.centerMeasurementColumn(scroller, selected);
+  }
+
+  public selectAdjacentMeasurement(direction: -1 | 1): void {
+    const neighbors = this.adjacentMeasurements();
+    const point = direction === -1 ? neighbors.previous : neighbors.next;
+    if (point === undefined) {
+      return;
+    }
+    this.emitMeasurementSelection(point);
+    const scroller = this.scroller()?.nativeElement;
+    if (scroller === undefined) {
+      return;
+    }
+    const index = this.points().indexOf(point);
+    const column = scroller.querySelectorAll<HTMLElement>('.activity-snapshot-cell').item(index);
+    if (column !== null) {
+      this.centerMeasurementColumn(scroller, column);
+    }
+  }
+
+  private centerMeasurementColumn(scroller: HTMLElement, selected: HTMLElement): void {
     const viewport = scroller.getBoundingClientRect();
     const column = selected.getBoundingClientRect();
     const selectedCenter = scroller.scrollLeft + column.left - viewport.left + column.width / 2;
@@ -221,6 +270,10 @@ export class GtfsRtComparisonComponent {
       return;
     }
     event.preventDefault();
+    this.emitMeasurementSelection(point);
+  }
+
+  private emitMeasurementSelection(point: ActivityPoint): void {
     if (point.isNow) {
       this.measurementSelected.emit(undefined);
       return;

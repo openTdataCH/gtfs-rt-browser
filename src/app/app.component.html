@@ -64,13 +64,14 @@
     }
 
     <ng-template #sharedTripFilters>
+      @let visibleSnapshotLabel = isActivity ? undefined : snapshotLabel;
       <div class="timeline-shared-filters align-items-start border-bottom bg-white" role="group"
         [attr.aria-label]="isActivity ? 'Time filters' : 'Time and agency filters'">
-        @if (snapshotLabel) {
+        @if (visibleSnapshotLabel) {
           <div class="timeline-now-control timeline-now-section">
             <div class="timeline-count timeline-count-static timeline-snapshot-label">
               <span class="timeline-section-heading">Snapshot</span>
-              <strong>{{ snapshotLabel }}</strong>
+              <strong>{{ visibleSnapshotLabel }}</strong>
             </div>
             <div class="btn-group" role="group" aria-label="Browse snapshots">
               <button type="button" class="btn btn-outline-secondary btn-sm timeline-now-step" title="Previous snapshot"
@@ -329,12 +330,34 @@
           </section>
         } @else if (isActivity) {
           <section class="activity-pane flex-grow-1 bg-white" aria-label="Trip activity">
-            <ng-container [ngTemplateOutlet]="sharedTripFilters" />
+            @let measurement = selectedAgencyMeasurement();
+            @let selectionDay = measurement ? measurement.day : metadata()?.feedDay;
+            @let selectionTime = measurement ? measurement.time : nowTime();
+            @let comparison = activityComparison();
+            @let neighbors = comparison?.adjacentMeasurements();
+            <div class="activity-selection d-flex align-items-center flex-wrap gap-2 border-bottom" role="group" aria-label="Activity selection">
+              <div class="timeline-now-control">
+                <div class="timeline-count timeline-count-static">
+                  <span class="timeline-section-heading">Selection</span>
+                  <strong>{{ selectionDay }} {{ selectionTime }}</strong>
+                </div>
+                <div class="btn-group" role="group" aria-label="Browse activity measurements">
+                  <button type="button" class="btn btn-outline-secondary btn-sm timeline-now-step" title="Previous measurement"
+                    aria-label="Previous measurement" [disabled]="!neighbors?.previous"
+                    (click)="comparison?.selectAdjacentMeasurement(-1)">←</button>
+                  <button type="button" class="btn btn-outline-secondary btn-sm timeline-now-step" title="Next measurement"
+                    aria-label="Next measurement" [disabled]="!neighbors?.next"
+                    (click)="comparison?.selectAdjacentMeasurement(1)">→</button>
+                </div>
+              </div>
+              @if (measurement) {
+                <button type="button" class="btn btn-outline-secondary btn-sm" (click)="selectedAgencyMeasurement.set(undefined)">Reset selection</button>
+              }
+            </div>
             <div class="activity-chart-pane">
               <ng-container [ngTemplateOutlet]="activityChart" />
             </div>
             <section class="agency-activity-pane border-bottom px-3 py-3" aria-label="Activity by agency">
-              @let measurement = selectedAgencyMeasurement();
               @let activity = agencyActivity();
               @let activityRowCount = activity ? activity.rows.length : 0;
               @let hasActivityRows = activityRowCount > 0;
@@ -361,12 +384,6 @@
                         [ngTemplateOutletContext]="{ $implicit: allAgencies, countMaximum: activity.allAgenciesMaximum, index: 'all' }" />
                     </div>
                   }
-                }
-                @if (measurement) {
-                  <div class="d-flex align-items-center flex-wrap gap-2 small text-secondary">
-                    <span>{{ measurement.day }} {{ measurement.time }}</span>
-                    <button type="button" class="btn btn-outline-secondary btn-sm py-0" (click)="selectedAgencyMeasurement.set(undefined)">Reset selection</button>
-                  </div>
                 }
               </div>
               @if (activity) {
