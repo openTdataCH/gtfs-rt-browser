@@ -49,6 +49,7 @@ export class GtfsRtComparisonComponent {
   protected readonly tooltip = signal<ActivityTooltip | undefined>(undefined);
   protected readonly showAllHours = signal(false);
   protected readonly highlightHour = signal(false);
+  protected readonly showPercentage = signal(false);
   protected readonly comparisonHourLabel = computed(() => {
     const hour = String(this.comparisonHour()).padStart(2, '0');
     return `${hour}:00`;
@@ -142,9 +143,11 @@ export class GtfsRtComparisonComponent {
       }
 
       let coverage = '—';
+      let coverageHeight: number | undefined;
       const ratio = activityCoverageRatio(point.realtime, point.scheduled);
       if (ratio !== undefined) {
         coverage = this.percentFormat.format(ratio);
+        coverageHeight = ratio * 100;
       }
 
       const selected = point === selectedPoint;
@@ -161,7 +164,7 @@ export class GtfsRtComparisonComponent {
       }
       const description = `${heading}\nActive GTFS-RT messages: ${realtimeLabel}\nActive GTFS-S trips: ${scheduledLabel}\nCoverage: ${coverage}`;
       const tabStop = selected || (selectedPoint === undefined && point.isNow);
-      return { point, realtimeHeight, scheduledHeight, description, startsDay, gapBefore, dimmed, selected, tabStop };
+      return { point, realtimeHeight, scheduledHeight, coverageHeight, description, startsDay, gapBefore, dimmed, selected, tabStop };
     });
     return { snapshots, days, gapCount };
   });

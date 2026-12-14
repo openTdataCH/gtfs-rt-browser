@@ -1,10 +1,15 @@
 @let data = chart();
 @let snapshots = data.snapshots;
+@let percentage = showPercentage();
 
-<figure class="activity" aria-label="Active messages and trips by hour">
+<figure class="activity" [attr.aria-label]="percentage ? 'GTFS-RT coverage by hour' : 'Active messages and trips by hour'">
   <figcaption class="activity-legend">
-    <span><span class="activity-swatch realtime" aria-hidden="true"></span> Active GTFS-RT messages</span>
-    <span><span class="activity-swatch scheduled" aria-hidden="true"></span> Active GTFS-S trips</span>
+    @if (percentage) {
+      <span><span class="activity-swatch realtime" aria-hidden="true"></span> GTFS-RT coverage</span>
+    } @else {
+      <span><span class="activity-swatch realtime" aria-hidden="true"></span> Active GTFS-RT messages</span>
+      <span><span class="activity-swatch scheduled" aria-hidden="true"></span> Active GTFS-S trips</span>
+    }
     <button type="button" class="btn btn-sm btn-outline-secondary py-0" title="Scroll to the selected measurement"
       aria-label="Reset chart scroll to the selected measurement" (click)="scrollToSelectedMeasurement()">Reset</button>
     <label class="d-inline-flex align-items-center gap-2" title="Show all hours. Otherwise show 06:00–20:00.">
@@ -17,11 +22,16 @@
         [checked]="highlightHour()" (change)="highlightHour.set(hourHighlight.checked)">
       <span>{{ comparisonHourLabel() }}</span>
     </label>
+    <label class="activity-percentage d-inline-flex align-items-center gap-2">
+      <input #percentageInput type="checkbox" class="form-check-input mt-0"
+        [checked]="percentage" (change)="showPercentage.set(percentageInput.checked)">
+      <span>Percentage</span>
+    </label>
   </figcaption>
   <div #activityScroll class="activity-scroll" tabindex="0" role="region" aria-label="Hourly activity, scroll horizontally">
     <table class="activity-table"
       [style.--snapshot-count]="snapshots.length" [style.--day-gap-count]="data.gapCount"
-      aria-label="Active messages and trips by snapshot">
+      [attr.aria-label]="percentage ? 'GTFS-RT coverage by snapshot' : 'Active messages and trips by snapshot'">
       <thead>
         <tr class="activity-plot-row" (pointerover)="showTooltip($event)" (pointerout)="hideHoveredTooltip($event)"
           (focusin)="showTooltip($event)" (focusout)="hideTooltip()" (click)="showTooltip($event)"
@@ -29,9 +39,15 @@
           (keydown.arrowright)="focusAdjacentSnapshot($event, 1)">
           <td class="activity-heading" aria-hidden="true">
             <div class="activity-scale">
-              <span>{{ axisMaximum() | number }}</span>
-              <span>{{ axisMaximum() / 2 | number }}</span>
-              <span>0</span>
+              @if (percentage) {
+                <span>100%</span>
+                <span>50%</span>
+                <span>0%</span>
+              } @else {
+                <span>{{ axisMaximum() | number }}</span>
+                <span>{{ axisMaximum() / 2 | number }}</span>
+                <span>0</span>
+              }
             </div>
           </td>
           <td aria-hidden="true"></td>
@@ -46,15 +62,21 @@
                 (click)="selectMeasurement(stack.point, $event)" (keydown.enter)="selectMeasurement(stack.point, $event)"
                 (keydown.space)="selectMeasurement(stack.point, $event)">
                 <div class="activity-stack" [class.activity-dimmed]="stack.dimmed">
-                  @if (stack.point.scheduled !== undefined) {
-                    <span class="activity-bar scheduled" [style.height.%]="stack.scheduledHeight"></span>
-                  }
-                  @if (stack.point.realtime !== undefined) {
-                    <span class="activity-bar realtime" [style.height.%]="stack.realtimeHeight"></span>
-                  }
-                  @if (stack.point.scheduled !== undefined) {
-                    @if (stack.scheduledHeight < stack.realtimeHeight) {
-                      <span class="activity-static-marker" [style.bottom.%]="stack.scheduledHeight"></span>
+                  @if (percentage) {
+                    @if (stack.coverageHeight !== undefined) {
+                      <span class="activity-bar activity-coverage-bar realtime" [style.height.%]="stack.coverageHeight"></span>
+                    }
+                  } @else {
+                    @if (stack.point.scheduled !== undefined) {
+                      <span class="activity-bar scheduled" [style.height.%]="stack.scheduledHeight"></span>
+                    }
+                    @if (stack.point.realtime !== undefined) {
+                      <span class="activity-bar realtime" [style.height.%]="stack.realtimeHeight"></span>
+                    }
+                    @if (stack.point.scheduled !== undefined) {
+                      @if (stack.scheduledHeight < stack.realtimeHeight) {
+                        <span class="activity-static-marker" [style.bottom.%]="stack.scheduledHeight"></span>
+                      }
                     }
                   }
                 </div>
