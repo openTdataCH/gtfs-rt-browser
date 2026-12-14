@@ -4,16 +4,17 @@ import GtfsRealtimeBindings, { transit_realtime } from 'gtfs-realtime-bindings';
 import { APP_URLS, withGtfsDay } from '../../config';
 import { parseShapesGraphMappings, scheduledTripsByAgency } from '../../map/shapes-graph';
 import {
-  BusinessOrganisationDto, FeedMetadataDto, GoRealtimeDto, StopScheduleRelationship, StopTimeEventDto,
+  BusinessOrganisationDto, FeedMetadataDto, GoRealtimeAgencyDto, GoRealtimeDto, StopScheduleRelationship, StopTimeEventDto,
   StopTimeUpdateDto, TripScheduleRelationship, TripTimelineUpdateDto, TripUpdateDto
 } from '../dto';
+import type { GtfsRtFeedSource, GtfsRtParseRequest } from '../dto/feed-source.dto';
+import type { GtfsRtStaticSnapshotReportDto } from '../dto/monthly-report.dto';
 import {
   AgencyJSON, GtfsDbLookupAgency, GtfsDbLookupRoutes, GtfsDbLookupStops, GtfsStaticDbCatalogItemJSON,
   GtfsStaticDbCatalogJSON, GtfsDayTripTimelineResponse,
   GtfsDayTripTimelineRow, RouteJSON
 } from '../../gtfs-static/dto';
 
-interface ParseRequest { type: 'parse'; url: string; }
 interface DecodedFeed {
   readonly feed: transit_realtime.FeedMessage;
   readonly feedVersion: string;
@@ -30,12 +31,15 @@ interface LookupIndex {
 }
 const CHUNK_SIZE = 250;
 
-addEventListener('message', ({ data }: MessageEvent<ParseRequest>) => {
-  if (data.type === 'parse') void parseFeed(data.url);
+addEventListener('message', ({ data }: MessageEvent<GtfsRtParseRequest>) => {
+  if (data.type === 'parse') {
+    void parseFeed(data.source);
+  }
 });
 
-async function parseFeed(url: string): Promise<void> {
+async function parseFeed(source: GtfsRtFeedSource): Promise<void> {
   try {
+    const url = await resolveFeedUrl(source);
     // All three sources are required before the GTFS-RT feed can be parsed.
     const [catalog, businessOrganisations, goRealtime] = await Promise.all([
       fetchGtfsCatalog(),
@@ -135,8 +139,9 @@ async function parseFeed(url: string): Promise<void> {
     };
 
     assertAgencySourcesPresent(tripEntities, lookupIndex);
+    const goRealtimeAgencies = resolveGoRealtimeAgencies(goRealtime.entries, businessOrganisations);
     postMessage({ type: 'agency-lookup', agenciesById: lookupIndex.agencies,
-      organisationsByAgencyId: businessOrganisations });
+      organisationsByAgencyId: businessOrganisations, goRealtimeAgencies });
 
     for (let index = 0; index < tripEntities.length; index += CHUNK_SIZE) {
       const updates = tripEntities.slice(index, index + CHUNK_SIZE)
@@ -213,6 +218,39 @@ async function parseFeed(url: string): Promise<void> {
     postMessage({ type: 'worker-done' });
   } catch (error: unknown) {
     postMessage({ type: 'error', message: error instanceof Error ? error.message : 'Unknown GTFS-RT parsing error.' });
+  }
+}
+
+async function resolveFeedUrl(source: GtfsRtFeedSource): Promise<string> {
+  if (source.snapshotId === undefined) {
+    return source.url;
+  }
+
+  const snapshotId = source.snapshotId;
+  const [year, month, day] = snapshotId.split('-');
+  const datePath = `${year}/${month}/${day}`;
+  const reportUrl = `${APP_URLS.gtfsRtStaticReports}/${datePath}/gtfs_rt_static_report-${snapshotId}.json`;
+
+  try {
+    const response = await fetch(reportUrl, { cache: 'no-cache' });
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status} ${response.statusText}`);
+    }
+
+    const report: GtfsRtStaticSnapshotReportDto | null = await response.json();
+    const filename = report?.metadata?.gtfs_rt_filename;
+    if (typeof filename !== 'string' || filename.trim() === '') {
+      throw new Error('Missing metadata.gtfs_rt_filename.');
+    }
+
+    const snapshotUrl = `${APP_URLS.gtfsRtSnapshot}/${datePath}/${encodeURIComponent(filename)}`;
+    return snapshotUrl;
+  } catch (error: unknown) {
+    let reason = 'Unknown error';
+    if (error instanceof Error) {
+      reason = error.message;
+    }
+    throw new Error(`Could not load GTFS-RT snapshot report ${snapshotId}: ${reason}`);
   }
 }
 
@@ -317,6 +355,7 @@ async function fetchBusinessOrganisations(): Promise<ReadonlyMap<string, Busines
 }
 
 async function fetchGoRealtime(): Promise<{
+  entries: readonly GoRealtimeDto[];
   bySboid: ReadonlyMap<string, GoRealtimeDto>;
   byAgencyId: ReadonlyMap<string, GoRealtimeDto>;
 }> {
@@ -329,6 +368,7 @@ async function fetchGoRealtime(): Promise<{
   const indexes = columns.map((column) => header.indexOf(column));
   if (indexes.some((index) => index < 0)) throw new Error('GO real-time CSV is missing required columns.');
 
+  const entries: GoRealtimeDto[] = [];
   const bySboid = new Map<string, GoRealtimeDto>();
   const byAgencyId = new Map<string, GoRealtimeDto>();
   for (const row of rows) {
@@ -336,6 +376,7 @@ async function fetchGoRealtime(): Promise<{
       .map((index) => row[index]?.trim() ?? '');
     if (!sboid && !vdvBetreiberId) continue;
     const entry = { sboid, descriptionEn, abbreviationEn, vdvBetreiberId, source };
+    entries.push(entry);
     if (sboid) bySboid.set(sboid, entry);
     const agencyId = vdvBetreiberId.split(':').at(-1)?.trim();
     if (vdvBetreiberId.includes(':') && agencyId) byAgencyId.set(agencyId, entry);
@@ -343,7 +384,30 @@ async function fetchGoRealtime(): Promise<{
   if (bySboid.size === 0 && byAgencyId.size === 0) {
     throw new Error('GO real-time CSV contains no organisations.');
   }
-  return { bySboid, byAgencyId };
+  return { entries, bySboid, byAgencyId };
+}
+
+function resolveGoRealtimeAgencies(
+  entries: readonly GoRealtimeDto[],
+  organisations: ReadonlyMap<string, BusinessOrganisationDto>
+): readonly GoRealtimeAgencyDto[] {
+  const agencyIdsBySboid = new Map<string, string>();
+  for (const [agencyId, organisation] of organisations) {
+    if (organisation.sboid !== '') {
+      agencyIdsBySboid.set(organisation.sboid, agencyId);
+    }
+  }
+
+  return entries.map(entry => {
+    let agencyId = agencyIdsBySboid.get(entry.sboid);
+    if (!agencyId) {
+      agencyId = entry.vdvBetreiberId.split(':').at(-1)?.trim();
+    }
+    if (!agencyId) {
+      agencyId = entry.sboid || entry.vdvBetreiberId;
+    }
+    return { agencyId, entry };
+  });
 }
 
 function assertAgencySourcesPresent(
@@ -524,7 +588,13 @@ function isLookup(value: unknown, name: string): boolean {
 }
 
 async function decodeFeed(response: Response): Promise<DecodedFeed> {
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  const buffer = await response.arrayBuffer();
+  let bytes = new Uint8Array(buffer);
+  if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
+    const decompressed = new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'));
+    const decompressedBuffer = await new Response(decompressed).arrayBuffer();
+    bytes = new Uint8Array(decompressedBuffer);
+  }
   const contentType = response.headers.get('content-type')?.toLocaleLowerCase() ?? '';
   const isJsonMime = contentType.includes('application/json') || contentType.includes('+json');
   const isJsonBody = firstNonWhitespaceByte(bytes) === 0x7b || firstNonWhitespaceByte(bytes) === 0x5b;

@@ -1,13 +1,21 @@
 import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { AgencyJSON, GtfsDayTripTimelineRow, RouteJSON, StopJSON } from '../../gtfs-static/dto';
-import { BusinessOrganisationDto, FeedMetadataDto, TripTimelineUpdateDto, TripUpdateDto } from '../dto';
+import { BusinessOrganisationDto, FeedMetadataDto, GoRealtimeAgencyDto, TripTimelineUpdateDto, TripUpdateDto } from '../dto';
+import type { GtfsRtFeedSource, GtfsRtParseRequest } from '../dto/feed-source.dto';
 import { TripUpdate } from '../models';
 import type { ShapesGraphMappings } from '../../map/shapes-graph';
 
+interface AgencyLookupEvent {
+  readonly type: 'agency-lookup';
+  readonly agenciesById: ReadonlyMap<string, AgencyJSON>;
+  readonly organisationsByAgencyId: ReadonlyMap<string, BusinessOrganisationDto>;
+  readonly goRealtimeAgencies: readonly GoRealtimeAgencyDto[];
+}
+
 export type GtfsRtStreamEvent =
   | { type: 'initial-lookups-ready' }
-  | { type: 'agency-lookup'; agenciesById: ReadonlyMap<string, AgencyJSON>; organisationsByAgencyId: ReadonlyMap<string, BusinessOrganisationDto> }
+  | AgencyLookupEvent
   | { type: 'shapes-graph'; mappings: ShapesGraphMappings; tripsByAgency: ReadonlyMap<string, readonly GtfsDayTripTimelineRow[]> }
   | { type: 'shapes-graph-error'; message: string }
   | { type: 'metadata'; metadata: FeedMetadataDto }
@@ -22,7 +30,7 @@ export type GtfsRtStreamEvent =
 
 type WorkerResponse =
   | { type: 'initial-lookups-ready' }
-  | { type: 'agency-lookup'; agenciesById: Map<string, AgencyJSON>; organisationsByAgencyId: Map<string, BusinessOrganisationDto> }
+  | AgencyLookupEvent
   | { type: 'shapes-graph'; mappings: ShapesGraphMappings; tripsByAgency: Map<string, GtfsDayTripTimelineRow[]> }
   | { type: 'shapes-graph-error'; message: string }
   | { type: 'metadata'; metadata: FeedMetadataDto }
@@ -39,7 +47,7 @@ type WorkerResponse =
 
 @Injectable({ providedIn: 'root' })
 export class GtfsRtStreamService {
-  public streamTripUpdates(url: string): Observable<GtfsRtStreamEvent> {
+  public streamTripUpdates(source: GtfsRtFeedSource): Observable<GtfsRtStreamEvent> {
     return new Observable((subscriber) => {
       const worker = new Worker(new URL('../workers/gtfs-rt-parser.worker', import.meta.url), { type: 'module' });
 
@@ -55,7 +63,8 @@ export class GtfsRtStreamService {
         }
       };
       worker.onerror = (event) => subscriber.error(new Error(event.message || 'GTFS-RT parser worker failed.'));
-      worker.postMessage({ type: 'parse', url });
+      const request: GtfsRtParseRequest = { type: 'parse', source };
+      worker.postMessage(request);
       return () => worker.terminate();
     });
   }
