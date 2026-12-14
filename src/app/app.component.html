@@ -99,24 +99,70 @@
           </div>
         </section>
         <div class="d-flex flex-column gap-1 mw-100">
-          <label class="timeline-section-heading" for="timeline-agency">Agencies</label>
+          <label id="timeline-agency-label" class="timeline-section-heading" for="timeline-agency">Agencies</label>
           <div class="d-flex flex-wrap align-items-center gap-2">
-            <div class="agency-filter input-group input-group-sm">
-              <select id="timeline-agency" class="form-select agency-select" (change)="updateAgency($event)">
-                <option value="" [selected]="agencyFilter() === ''">All agencies ({{ agencyOptions().length | number }})</option>
-                @if (unmatchedAgency(); as agency) {
-                  <option [value]="agency" [selected]="agencyFilter() === agency" disabled>Agency not found: {{ agency }}</option>
+            <div class="agency-filter">
+              <button #agencyTrigger id="timeline-agency" type="button" class="form-select form-select-sm agency-select text-truncate"
+                popovertarget="agency-picker" aria-haspopup="dialog" aria-labelledby="timeline-agency-label timeline-agency-value"
+                (click)="positionAgencyPicker(agencyTrigger, agencyPicker)"
+                (keydown.arrowdown)="openAgencyPickerFromKeyboard($event, agencyTrigger, agencyPicker)"
+                (keydown.arrowup)="openAgencyPickerFromKeyboard($event, agencyTrigger, agencyPicker)">
+                <span id="timeline-agency-value">
+                  @let selectedAgency = selectedAgencyOption();
+                  @if (unmatchedAgency(); as agency) {
+                    Agency not found: {{ agency }}
+                  } @else if (selectedAgency) {
+                    {{ selectedAgency.name }} ({{ selectedAgency.count | number }})
+                  } @else {
+                    {{ agencyFilter() }}
+                  }
+                </span>
+              </button>
+            </div>
+            <div #agencyPicker id="agency-picker" class="agency-picker" popover="auto" role="dialog" aria-label="Choose an agency"
+              (beforetoggle)="resetAgencySearch(agencyResults)" (toggle)="onAgencyPickerToggle(agencyPicker)">
+              @let options = matchingAgencyOptions();
+              @let totalRows = agencyChoices().length;
+              @let activeIndex = activeAgencyOptionIndex();
+              @let selectedKey = selectedAgencyOption()?.key;
+              <div class="p-2 flex-shrink-0">
+                <div class="position-relative">
+                  <input #agencySearchInput type="search" class="form-control form-control-sm agency-picker-search" autofocus autocomplete="off"
+                    placeholder="Search agencies" aria-label="Search agencies" role="combobox" aria-autocomplete="list"
+                    aria-expanded="true" aria-controls="agency-picker-options"
+                    [attr.aria-activedescendant]="activeIndex < 0 ? null : 'agency-option-' + activeIndex"
+                    [value]="agencySearch()" (input)="searchAgencies(agencySearchInput.value)"
+                    (keydown)="handleAgencySearchKey($event, agencyPicker)">
+                  @if (agencySearch()) {
+                    <button type="button" class="btn-close position-absolute top-50 end-0 translate-middle-y me-2"
+                      aria-label="Clear agency search" (click)="clearAgencySearch(agencySearchInput)"></button>
+                  }
+                </div>
+              </div>
+              <ul #agencyResults id="agency-picker-options" class="agency-picker-results list-unstyled mb-0"
+                role="listbox" aria-labelledby="timeline-agency-label" (scroll)="updateAgencyScrollHint(agencyResults)">
+                @for (agency of options; track agency.key) {
+                  <li class="agency-option" role="option" [id]="'agency-option-' + $index"
+                    [class.agency-option-divider]="agency.agencyId === '_no_agency'"
+                    [attr.aria-selected]="selectedKey === agency.key" [class.active]="$index === activeIndex"
+                    (mousedown)="$event.preventDefault()" (click)="selectAgencyOption(agency, agencyPicker)">{{ agency.name }} ({{ agency.count | number }})</li>
                 }
-                @for (agency of agencyOptions(); track agency.id) {
-                  <option [value]="agency.id" [selected]="agencyFilter() === agency.id">{{ agency.name }} ({{ agency.count | number }})</option>
+              </ul>
+              @if (!options.length) {
+                <p class="small text-secondary px-2 pb-2 mb-0">No matching agencies.</p>
+              }
+              <div class="d-flex flex-wrap justify-content-between gap-2 flex-shrink-0 border-top bg-light small text-secondary px-2 py-1">
+                <span role="status">
+                  @if (options.length === totalRows) {
+                    {{ options.length | number }} {{ options.length === 1 ? 'row' : 'rows' }}
+                  } @else {
+                    {{ options.length | number }} of {{ totalRows | number }} rows
+                  }
+                </span>
+                @if (agencyHasMoreRows()) {
+                  <span>Scroll for more</span>
                 }
-              </select>
-              <button type="button" class="btn agency-sort-button" [class.btn-primary]="agencySort() === 'count'"
-                [class.btn-outline-secondary]="agencySort() !== 'count'" [attr.aria-pressed]="agencySort() === 'count'"
-                aria-label="Sort agencies by result count, descending" (click)="setAgencySort('count')">Count ↓</button>
-              <button type="button" class="btn agency-sort-button" [class.btn-primary]="agencySort() === 'name'"
-                [class.btn-outline-secondary]="agencySort() !== 'name'" [attr.aria-pressed]="agencySort() === 'name'"
-                aria-label="Sort agencies alphabetically" (click)="setAgencySort('name')">A–Z</button>
+              </div>
             </div>
             @if (!isActivity) {
               <div class="form-check ms-1">

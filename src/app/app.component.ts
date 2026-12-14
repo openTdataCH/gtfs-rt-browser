@@ -1,6 +1,6 @@
 import { CdkVirtualScrollViewport, ScrollingModule } from '@angular/cdk/scrolling';
 import { DatePipe, DecimalPipe, Location, NgTemplateOutlet, PercentPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterRenderEffect, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription } from 'rxjs';
 import type { Position } from 'geojson';
@@ -9,7 +9,7 @@ import { APP_URLS } from './config';
 import { MapComponent } from './map/map.component';
 import type { TripPositionUpdate } from './map/trip-position';
 import { resultShapeEdgeIds, type ShapesGraphMappings } from './map/shapes-graph';
-import { BusinessOrganisationDto, FeedMetadataDto } from './gtfs-rt/dto';
+import { BusinessOrganisationDto, FeedMetadataDto, GoRealtimeAgencyDto } from './gtfs-rt/dto';
 import type { GtfsRtFeedSource } from './gtfs-rt/dto/feed-source.dto';
 import type { GtfsRtStaticMonthlyReportDto } from './gtfs-rt/dto/monthly-report.dto';
 import { StopTimeUpdate, TripUpdate } from './gtfs-rt/models';
@@ -70,6 +70,14 @@ interface AgencyActivityRow {
   readonly coverage: number | undefined;
 }
 
+interface AgencyOption {
+  readonly key: string;
+  readonly agencyId: string;
+  readonly sboid: string;
+  readonly name: string;
+  readonly count: number;
+}
+
 interface StaticTripState {
   readonly key?: string;
   readonly status: 'idle' | 'loading' | 'loaded' | 'error';
@@ -119,6 +127,9 @@ export class AppComponent {
   private readonly messageViewport = viewChild<CdkVirtualScrollViewport>('messageViewport');
   private readonly serviceCalendarScroll = viewChild<ElementRef<HTMLDivElement>>('serviceCalendarScroll');
   private readonly stopTimesScroll = viewChild<ElementRef<HTMLDivElement>>('stopTimesScroll');
+  private readonly agencyTrigger = viewChild<ElementRef<HTMLButtonElement>>('agencyTrigger');
+  private readonly agencyPicker = viewChild<ElementRef<HTMLDivElement>>('agencyPicker');
+  private readonly agencyResults = viewChild<ElementRef<HTMLUListElement>>('agencyResults');
   private readonly initialQuery = new URLSearchParams(window.location.search);
   private readonly query = signal(window.location.search);
   private readonly timeOverride = computed(() => {
@@ -208,6 +219,7 @@ export class AppComponent {
   protected readonly stopsById = signal<ReadonlyMap<string, StopJSON>>(new Map());
   private readonly agenciesById = signal<ReadonlyMap<string, AgencyJSON>>(new Map());
   private readonly organisationsByAgencyId = signal<ReadonlyMap<string, BusinessOrganisationDto>>(new Map());
+  private readonly goRealtimeAgencies = signal<readonly GoRealtimeAgencyDto[]>([]);
   protected readonly stopsLookupError = signal<string | undefined>(undefined);
   private readonly shapesGraphMappings = signal<ShapesGraphMappings | undefined>(undefined);
   private readonly scheduledTripsByAgency = signal<ReadonlyMap<string, readonly GtfsDayTripTimelineRow[]>>(new Map());
@@ -220,7 +232,10 @@ export class AppComponent {
   protected readonly searchTerm = signal(this.initialQuery.get('q') ?? '');
   protected readonly agencyFilter = signal('');
   protected readonly unmatchedAgency = signal<string | undefined>(undefined);
-  protected readonly agencySort = signal<'name' | 'count'>('count');
+  protected readonly agencySearch = signal('');
+  protected readonly agencyHasMoreRows = signal(false);
+  private readonly selectedAgencyOptionKey = signal<string | undefined>(undefined);
+  private readonly activeAgencyOptionKey = signal<string | undefined>(undefined);
   protected readonly routeTypeFilter = signal(routeTypeFromQuery(this.initialQuery.get('route_type')));
   protected readonly relationshipFilter = signal(statusFromQuery(this.initialQuery.get('status')));
   private readonly activeTripsPreference = signal(booleanFromQuery(this.initialQuery.get('active'), true));
@@ -449,12 +464,12 @@ export class AppComponent {
   protected readonly canShowStaticOnlyTrips = computed(() =>
     this.timelineStatus() === 'ready' && Boolean(this.agencyFilter()));
 
-  protected readonly agencyOptions = computed(() => {
+  private readonly agencyMessageCounts = computed(() => {
     const applyTripFilters = this.activeView() !== 'activity';
     const searchTerm = this.searchTerm();
     const routeType = this.routeTypeFilter();
     const relationship = this.relationshipFilter();
-    const options = new Map<string, { id: string; name: string; count: number }>();
+    const counts = new Map<string, number>();
     for (const item of this.items()) {
       if (applyTripFilters) {
         if (!item.matches(searchTerm)
@@ -464,30 +479,74 @@ export class AppComponent {
           continue;
         }
       }
-      const current = options.get(item.agencyId);
-      options.set(item.agencyId, {
-        id: item.agencyId,
-        name: this.agencyDetailLabel(item, true),
-        count: (current?.count ?? 0) + 1
-      });
+      const count = counts.get(item.agencyId) ?? 0;
+      counts.set(item.agencyId, count + 1);
     }
-    const selectedAgency = this.agenciesById().get(this.agencyFilter());
-    if (selectedAgency && !options.has(selectedAgency.agency_id)) {
-      const organisation = this.organisationsByAgencyId().get(selectedAgency.agency_id);
-      options.set(selectedAgency.agency_id, {
-        id: selectedAgency.agency_id,
-        name: organisation
-          ? `${organisation.abbreviationDe} (${selectedAgency.agency_id}) · ${organisation.descriptionDe}`
-          : `${selectedAgency.agency_name} (${selectedAgency.agency_id})`,
-        count: 0
-      });
+    return counts;
+  });
+  protected readonly agencyChoices = computed(() => {
+    const agencies = this.goRealtimeAgencies();
+    const messageCounts = this.agencyMessageCounts();
+    const rowsByAgencyId = new Map<string, number>();
+    for (const agency of agencies) {
+      const rows = rowsByAgencyId.get(agency.agencyId) ?? 0;
+      rowsByAgencyId.set(agency.agencyId, rows + 1);
     }
-    return [...options.values()].sort((left, right) => {
-      if (left.id === '_no_agency') return -1;
-      if (right.id === '_no_agency') return 1;
-      if (this.agencySort() === 'count' && left.count !== right.count) return right.count - left.count;
-      return left.name.localeCompare(right.name);
+    const options = agencies.map<AgencyOption>(({ agencyId, entry }, index) => {
+      const shortName = entry.abbreviationEn || entry.descriptionEn;
+      let name = agencyId;
+      if (shortName !== '') {
+        name = `${shortName} (${agencyId})`;
+        if (entry.descriptionEn !== '' && entry.descriptionEn !== shortName) {
+          name = `${name} · ${entry.descriptionEn}`;
+        }
+      }
+      const rowCount = rowsByAgencyId.get(agencyId) ?? 0;
+      if (rowCount > 1 && entry.source !== '') {
+        name = `${name} · ${entry.source}`;
+      }
+      const count = messageCounts.get(agencyId) ?? 0;
+      return { key: String(index), agencyId, sboid: entry.sboid, name, count };
     });
+    options.sort((left, right) => left.name.localeCompare(right.name));
+    const allAgencies: AgencyOption = { key: '', agencyId: '', sboid: '', name: 'All agencies', count: rowsByAgencyId.size };
+    const noAgency: AgencyOption = {
+      key: '_no_agency', agencyId: '_no_agency', sboid: '', name: 'No agency', count: messageCounts.get('_no_agency') ?? 0
+    };
+    const choices = [allAgencies, noAgency].concat(options);
+    return choices;
+  });
+  protected readonly selectedAgencyOption = computed(() => {
+    const agencyId = this.agencyFilter();
+    const selectedKey = this.selectedAgencyOptionKey();
+    const options = this.agencyChoices();
+    const selected = options.find(agency => agency.agencyId === agencyId && agency.key === selectedKey);
+    if (selected !== undefined) {
+      return selected;
+    }
+    const firstForAgency = options.find(agency => agency.agencyId === agencyId);
+    return firstForAgency;
+  });
+  protected readonly matchingAgencyOptions = computed(() => {
+    const search = this.agencySearch().trim().toLowerCase();
+    const options = this.agencyChoices();
+    if (search === '') {
+      return options;
+    }
+    return options.filter(agency => {
+      if (agency.agencyId.toLowerCase().includes(search)) {
+        return true;
+      }
+      if (agency.sboid.toLowerCase().includes(search)) {
+        return true;
+      }
+      return agency.name.toLowerCase().includes(search);
+    });
+  });
+  protected readonly activeAgencyOptionIndex = computed(() => {
+    const activeKey = this.activeAgencyOptionKey();
+    const index = this.matchingAgencyOptions().findIndex(agency => agency.key === activeKey);
+    return index;
   });
 
   protected readonly relationshipOptions = computed(() => {
@@ -773,6 +832,23 @@ export class AppComponent {
     this.destroyRef.onDestroy(() => this.monthlyReportController?.abort());
     const navigation = this.location.subscribe(() => this.restoreView());
     this.destroyRef.onDestroy(() => navigation.unsubscribe());
+    const repositionAgencyPicker = () => this.repositionOpenAgencyPicker();
+    window.addEventListener('resize', repositionAgencyPicker);
+    window.addEventListener('scroll', repositionAgencyPicker, true);
+    this.destroyRef.onDestroy(() => {
+      window.removeEventListener('resize', repositionAgencyPicker);
+      window.removeEventListener('scroll', repositionAgencyPicker, true);
+    });
+    afterRenderEffect({
+      mixedReadWrite: () => {
+        this.matchingAgencyOptions();
+        const index = this.activeAgencyOptionIndex();
+        const picker = this.agencyPicker()?.nativeElement;
+        if (picker?.matches(':popover-open')) {
+          this.revealActiveAgencyOption(index);
+        }
+      }
+    });
     effect(() => {
       const item = this.selected();
       const gtfsDay = this.metadata()?.feedVersion;
@@ -830,6 +906,8 @@ export class AppComponent {
     this.stopsById.set(new Map()); this.stopsLookupError.set(undefined);
     this.agenciesById.set(new Map());
     this.organisationsByAgencyId.set(new Map());
+    this.goRealtimeAgencies.set([]);
+    this.selectedAgencyOptionKey.set(undefined);
     this.shapesGraphMappings.set(undefined);
     this.scheduledTripsByAgency.set(new Map());
     this.shapesGraphStatus.set('loading'); this.shapesGraphError.set(undefined);
@@ -856,6 +934,7 @@ export class AppComponent {
         if (event.type === 'agency-lookup') {
           this.agenciesById.set(event.agenciesById);
           this.organisationsByAgencyId.set(event.organisationsByAgencyId);
+          this.goRealtimeAgencies.set(event.goRealtimeAgencies);
         }
         if (event.type === 'metadata') {
           this.metadata.set(event.metadata);
@@ -1061,14 +1140,136 @@ export class AppComponent {
     this.setQueryParam('q', value);
     this.resetListAfterFilterChange();
   }
-  protected setAgencySort(sort: 'name' | 'count'): void {
-    this.agencySort.set(sort);
+  private repositionOpenAgencyPicker(): void {
+    const picker = this.agencyPicker()?.nativeElement;
+    if (picker === undefined) {
+      return;
+    }
+    if (!picker.matches(':popover-open')) {
+      return;
+    }
+    const trigger = this.agencyTrigger()?.nativeElement;
+    if (trigger !== undefined) {
+      this.positionAgencyPicker(trigger, picker);
+    }
+    const results = this.agencyResults()?.nativeElement;
+    if (results !== undefined) {
+      this.updateAgencyScrollHint(results);
+    }
   }
-  protected updateAgency(event: Event): void {
-    this.applyAgencyFilter((event.target as HTMLSelectElement).value);
+  protected positionAgencyPicker(trigger: HTMLElement, picker: HTMLElement): void {
+    const bounds = trigger.getBoundingClientRect();
+    const viewportHeight = document.documentElement.clientHeight;
+    const gap = 4;
+    const minimumSpaceBelow = 240;
+    const spaceBelow = viewportHeight - bounds.bottom - 2 * gap;
+    const spaceAbove = bounds.top - 2 * gap;
+    const requiredSpaceBelow = Math.min(minimumSpaceBelow, spaceAbove);
+    picker.style.setProperty('--agency-picker-left', `${bounds.left}px`);
+    if (spaceBelow < requiredSpaceBelow) {
+      picker.style.top = 'auto';
+      picker.style.bottom = `${viewportHeight - bounds.top + gap}px`;
+      picker.style.maxHeight = `${spaceAbove}px`;
+    } else {
+      picker.style.top = `${bounds.bottom + gap}px`;
+      picker.style.bottom = 'auto';
+      picker.style.maxHeight = `${spaceBelow}px`;
+    }
+  }
+  protected resetAgencySearch(results: HTMLElement): void {
+    this.agencySearch.set('');
+    this.activeAgencyOptionKey.set(this.selectedAgencyOption()?.key ?? '');
+    results.scrollTop = 0;
+  }
+  protected onAgencyPickerToggle(picker: HTMLElement): void {
+    if (picker.matches(':popover-open')) {
+      this.revealActiveAgencyOption(this.activeAgencyOptionIndex());
+    }
+  }
+  protected openAgencyPickerFromKeyboard(event: Event, trigger: HTMLButtonElement, picker: HTMLElement): void {
+    event.preventDefault();
+    if (!picker.matches(':popover-open')) {
+      trigger.click();
+    }
+  }
+  protected searchAgencies(value: string): void {
+    this.agencySearch.set(value);
+    const firstOption = this.matchingAgencyOptions()[0];
+    this.activeAgencyOptionKey.set(firstOption?.key);
+  }
+  protected clearAgencySearch(search: HTMLInputElement): void {
+    this.searchAgencies('');
+    search.focus();
+  }
+  protected updateAgencyScrollHint(results: HTMLElement): void {
+    const remaining = results.scrollHeight - results.clientHeight - results.scrollTop;
+    this.agencyHasMoreRows.set(remaining > 1);
+  }
+  private revealActiveAgencyOption(index: number): void {
+    const results = this.agencyResults()?.nativeElement;
+    if (results === undefined) {
+      return;
+    }
+    if (index >= 0) {
+      const option = results.children.item(index);
+      if (option instanceof HTMLElement) {
+        const optionBottom = option.offsetTop + option.offsetHeight;
+        if (option.offsetTop < results.scrollTop) {
+          results.scrollTop = option.offsetTop;
+        } else if (optionBottom > results.scrollTop + results.clientHeight) {
+          results.scrollTop = optionBottom - results.clientHeight;
+        }
+      }
+    }
+    this.updateAgencyScrollHint(results);
+  }
+  protected handleAgencySearchKey(event: KeyboardEvent, picker: HTMLElement): void {
+    if (event.isComposing) {
+      return;
+    }
+    const options = this.matchingAgencyOptions();
+    const activeIndex = this.activeAgencyOptionIndex();
+    switch (event.key) {
+      case 'ArrowDown': {
+        event.preventDefault();
+        const nextIndex = Math.min(activeIndex + 1, options.length - 1);
+        this.activeAgencyOptionKey.set(options[nextIndex]?.key);
+        break;
+      }
+      case 'ArrowUp': {
+        event.preventDefault();
+        let nextIndex = options.length - 1;
+        if (activeIndex >= 0) {
+          nextIndex = Math.max(activeIndex - 1, 0);
+        }
+        this.activeAgencyOptionKey.set(options[nextIndex]?.key);
+        break;
+      }
+      case 'Enter': {
+        event.preventDefault();
+        const option = options[activeIndex];
+        if (option !== undefined) {
+          this.selectAgencyOption(option, picker);
+        }
+        break;
+      }
+      case 'Escape': {
+        event.preventDefault();
+        picker.hidePopover();
+        break;
+      }
+    }
+  }
+  protected selectAgencyOption(agency: AgencyOption, picker: HTMLElement): void {
+    picker.hidePopover();
+    if (agency.agencyId !== this.agencyFilter()) {
+      this.applyAgencyFilter(agency.agencyId);
+    }
+    this.selectedAgencyOptionKey.set(agency.key);
   }
   protected applyAgencyFilter(agency: string, updateUrl = true): void {
     this.agencyFilter.set(agency);
+    this.selectedAgencyOptionKey.set(undefined);
     this.unmatchedAgency.set(undefined);
     if (!agency) {
       this.showStaticOnlyTrips.set(false);
@@ -1087,9 +1288,15 @@ export class AppComponent {
     const items = this.items();
     const bySboid = items.find((item) => item.dto.businessOrganisation?.sboid === requested);
     const match = bySboid ?? items.find((item) => item.agencyId === requested);
-    const agencyId = match?.agencyId ?? this.agenciesById().get(requested)?.agency_id;
+    let agencyId = match?.agencyId ?? this.agenciesById().get(requested)?.agency_id;
+    if (agencyId === undefined) {
+      const listed = this.goRealtimeAgencies().find(agency => agency.entry.sboid === requested || agency.agencyId === requested);
+      agencyId = listed?.agencyId;
+    }
     this.applyAgencyFilter(agencyId ?? requested, false);
-    if (!agencyId) this.unmatchedAgency.set(requested);
+    if (agencyId === undefined && requested !== '_no_agency') {
+      this.unmatchedAgency.set(requested);
+    }
   }
   protected updateRouteType(event: Event): void {
     const value = (event.target as HTMLSelectElement).value;
@@ -1179,12 +1386,13 @@ export class AppComponent {
     return item.agencyName;
   }
 
-  protected agencyDetailLabel(item: TripUpdate, includeId = false): string {
+  protected agencyDetailLabel(item: TripUpdate): string {
     const organisation = item.dto.businessOrganisation;
-    const id = includeId && item.agencyId !== '_no_agency' ? ` (${item.agencyId})` : '';
-    return organisation
-      ? `${organisation.abbreviationDe}${id} · ${organisation.descriptionDe}`
-      : `${item.agencyName}${id}`;
+    if (organisation) {
+      const label = `${organisation.abbreviationDe} · ${organisation.descriptionDe}`;
+      return label;
+    }
+    return item.agencyName;
   }
 
   protected routeTypeLabel(routeType: number): string {
