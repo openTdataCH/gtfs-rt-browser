@@ -233,7 +233,8 @@ export class AppComponent {
   protected readonly agencyFilter = signal('');
   protected readonly unmatchedAgency = signal<string | undefined>(undefined);
   protected readonly agencySearch = signal('');
-  protected readonly agencyHasMoreRows = signal(false);
+  protected readonly minimumAgencyMessages = 20;
+  protected readonly hideLowCountAgencies = signal(false);
   private readonly selectedAgencyOptionKey = signal<string | undefined>(undefined);
   private readonly activeAgencyOptionKey = signal<string | undefined>(undefined);
   protected readonly routeTypeFilter = signal(routeTypeFromQuery(this.initialQuery.get('route_type')));
@@ -529,7 +530,15 @@ export class AppComponent {
   });
   protected readonly matchingAgencyOptions = computed(() => {
     const search = this.agencySearch().trim().toLowerCase();
-    const options = this.agencyChoices();
+    let options = this.agencyChoices();
+    if (this.hideLowCountAgencies()) {
+      options = options.filter(agency => {
+        if (agency.agencyId === '' || agency.agencyId === '_no_agency') {
+          return true;
+        }
+        return agency.count >= this.minimumAgencyMessages;
+      });
+    }
     if (search === '') {
       return options;
     }
@@ -1152,10 +1161,6 @@ export class AppComponent {
     if (trigger !== undefined) {
       this.positionAgencyPicker(trigger, picker);
     }
-    const results = this.agencyResults()?.nativeElement;
-    if (results !== undefined) {
-      this.updateAgencyScrollHint(results);
-    }
   }
   protected positionAgencyPicker(trigger: HTMLElement, picker: HTMLElement): void {
     const bounds = trigger.getBoundingClientRect();
@@ -1178,7 +1183,8 @@ export class AppComponent {
   }
   protected resetAgencySearch(results: HTMLElement): void {
     this.agencySearch.set('');
-    this.activeAgencyOptionKey.set(this.selectedAgencyOption()?.key ?? '');
+    this.activeAgencyOptionKey.set(this.selectedAgencyOption()?.key);
+    this.ensureActiveAgencyOptionIsVisible();
     results.scrollTop = 0;
   }
   protected onAgencyPickerToggle(picker: HTMLElement): void {
@@ -1201,9 +1207,15 @@ export class AppComponent {
     this.searchAgencies('');
     search.focus();
   }
-  protected updateAgencyScrollHint(results: HTMLElement): void {
-    const remaining = results.scrollHeight - results.clientHeight - results.scrollTop;
-    this.agencyHasMoreRows.set(remaining > 1);
+  protected updateAgencyMessageFilter(checked: boolean): void {
+    this.hideLowCountAgencies.set(checked);
+    this.ensureActiveAgencyOptionIsVisible();
+  }
+  private ensureActiveAgencyOptionIsVisible(): void {
+    if (this.activeAgencyOptionIndex() < 0) {
+      const firstOption = this.matchingAgencyOptions()[0];
+      this.activeAgencyOptionKey.set(firstOption?.key);
+    }
   }
   private revealActiveAgencyOption(index: number): void {
     const results = this.agencyResults()?.nativeElement;
@@ -1221,7 +1233,6 @@ export class AppComponent {
         }
       }
     }
-    this.updateAgencyScrollHint(results);
   }
   protected handleAgencySearchKey(event: KeyboardEvent, picker: HTMLElement): void {
     if (event.isComposing) {

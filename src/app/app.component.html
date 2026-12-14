@@ -140,7 +140,7 @@
                 </div>
               </div>
               <ul #agencyResults id="agency-picker-options" class="agency-picker-results list-unstyled mb-0"
-                role="listbox" aria-labelledby="timeline-agency-label" (scroll)="updateAgencyScrollHint(agencyResults)">
+                role="listbox" aria-labelledby="timeline-agency-label">
                 @for (agency of options; track agency.key) {
                   <li class="agency-option" role="option" [id]="'agency-option-' + $index"
                     [class.agency-option-divider]="agency.agencyId === '_no_agency'"
@@ -151,7 +151,7 @@
               @if (!options.length) {
                 <p class="small text-secondary px-2 pb-2 mb-0">No matching agencies.</p>
               }
-              <div class="d-flex flex-wrap justify-content-between gap-2 flex-shrink-0 border-top bg-light small text-secondary px-2 py-1">
+              <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 flex-shrink-0 border-top bg-light small text-secondary px-2 py-1">
                 <span role="status">
                   @if (options.length === totalRows) {
                     {{ options.length | number }} {{ options.length === 1 ? 'row' : 'rows' }}
@@ -159,9 +159,11 @@
                     {{ options.length | number }} of {{ totalRows | number }} rows
                   }
                 </span>
-                @if (agencyHasMoreRows()) {
-                  <span>Scroll for more</span>
-                }
+                <label class="d-inline-flex align-items-center gap-2 text-body">
+                  <input #agencyMessageFilter type="checkbox" class="form-check-input mt-0"
+                    [checked]="hideLowCountAgencies()" (change)="updateAgencyMessageFilter(agencyMessageFilter.checked)">
+                  <span>{{ minimumAgencyMessages }}+ messages only</span>
+                </label>
               </div>
             </div>
             @if (!isActivity) {
