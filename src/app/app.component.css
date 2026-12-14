@@ -61,6 +61,7 @@
   display: grid; grid-template-columns: minmax(10rem, 18rem) minmax(0, 1fr); align-items: center;
   gap: .25rem 1rem; padding-block: .4rem; border-top: 1px solid #e9ecef; font-size: .8125rem;
 }
+.agency-activity-row.selected { background: #e9f2ff; }
 .agency-activity-name { font-weight: 600; overflow-wrap: anywhere; }
 .agency-activity-measure {
   display: grid; grid-template-columns: minmax(0, 1fr) 7rem; align-items: center;

@@ -305,8 +305,20 @@
                       @let coverage = row.coverage | percent:'1.0-0';
                       @let realtime = row.realtime | number;
                       @let scheduled = row.scheduled | number;
-                      <li class="agency-activity-row">
-                        <span class="agency-activity-name">{{ row.label }}</span>
+                      @let isSelected = row.agencyId === agencyFilter();
+                      <li class="agency-activity-row" [class.selected]="isSelected">
+                        <span class="agency-activity-name">
+                          @if (row.name) {
+                            {{ row.name + ' ' }}
+                          }
+                          <a [href]="agencyActivityHref(row.agencyId)" [attr.aria-current]="isSelected ? 'true' : null"
+                            (click)="openAgencyActivity($event, row.agencyId)">
+                            @if (row.name) {
+                              <span class="visually-hidden">{{ row.name + ' ' }}</span>
+                            }
+                            {{ row.linkLabel }}
+                          </a>
+                        </span>
                         <div class="agency-activity-measure">
                           <div class="agency-activity-track" aria-hidden="true">
                             <div class="agency-activity-bar agency-activity-scheduled" [style.width.%]="(row.scheduled ?? 0) / activity.maximum * 100"></div>

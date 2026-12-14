@@ -64,7 +64,8 @@ interface TimelineRow {
 
 interface AgencyActivityRow {
   readonly agencyId: string;
-  readonly label: string;
+  readonly name: string | undefined;
+  readonly linkLabel: string;
   readonly realtime: number | undefined;
   readonly scheduled: number | undefined;
   readonly coverage: number | undefined;
@@ -412,16 +413,18 @@ export class AppComponent {
         continue;
       }
 
-      let label = 'Unknown agency';
+      let name: string | undefined;
+      let linkLabel = 'Unknown agency';
       if (agencyId !== '_no_agency') {
-        const name = organisations.get(agencyId)?.descriptionDe ?? agencies.get(agencyId)?.agency_name;
-        label = agencyId;
-        if (name) {
-          label = `${name} (${agencyId})`;
+        const agencyName = organisations.get(agencyId)?.descriptionDe ?? agencies.get(agencyId)?.agency_name;
+        linkLabel = agencyId;
+        if (agencyName) {
+          name = agencyName;
+          linkLabel = `(${agencyId})`;
         }
       }
       const coverage = activityCoverageRatio(realtime, scheduled);
-      rows.push({ agencyId, label, realtime, scheduled, coverage });
+      rows.push({ agencyId, name, linkLabel, realtime, scheduled, coverage });
       maximum = Math.max(maximum, realtime ?? 0, scheduled ?? 0);
     }
 
@@ -430,7 +433,13 @@ export class AppComponent {
       if (byScheduled !== 0) {
         return byScheduled;
       }
-      return left.label.localeCompare(right.label);
+      const leftName = left.name ?? left.linkLabel;
+      const rightName = right.name ?? right.linkLabel;
+      const byName = leftName.localeCompare(rightName);
+      if (byName !== 0) {
+        return byName;
+      }
+      return left.agencyId.localeCompare(right.agencyId);
     });
     return { rows, maximum };
   });
@@ -1016,6 +1025,19 @@ export class AppComponent {
       this.select(item);
     }
     this.selectView(view, Boolean(item));
+  }
+  protected agencyActivityHref(agencyId: string): string {
+    const params = new URLSearchParams(this.query());
+    params.set('agency', agencyId);
+    const href = this.location.prepareExternalUrl(`${TRIP_VIEW_PATHS.activity}?${params.toString()}`);
+    return href;
+  }
+  protected openAgencyActivity(event: MouseEvent, agencyId: string): void {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    event.preventDefault();
+    this.applyAgencyFilter(agencyId);
   }
   protected openSnapshot(snapshot: string | undefined): void {
     if (snapshot === undefined) {
