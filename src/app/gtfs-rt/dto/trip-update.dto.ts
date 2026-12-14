@@ -46,6 +46,11 @@ export interface GoRealtimeDto {
   readonly source: string;
 }
 
+export interface GoRealtimeAgencyDto {
+  readonly agencyId: string;
+  readonly entry: GoRealtimeDto;
+}
+
 export interface TripDescriptorDto {
   readonly tripId?: string;
   readonly originalTripId?: string;

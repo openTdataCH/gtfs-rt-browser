@@ -4,7 +4,7 @@ import GtfsRealtimeBindings, { transit_realtime } from 'gtfs-realtime-bindings';
 import { APP_URLS, withGtfsDay } from '../../config';
 import { parseShapesGraphMappings, scheduledTripsByAgency } from '../../map/shapes-graph';
 import {
-  BusinessOrganisationDto, FeedMetadataDto, GoRealtimeDto, StopScheduleRelationship, StopTimeEventDto,
+  BusinessOrganisationDto, FeedMetadataDto, GoRealtimeAgencyDto, GoRealtimeDto, StopScheduleRelationship, StopTimeEventDto,
   StopTimeUpdateDto, TripScheduleRelationship, TripTimelineUpdateDto, TripUpdateDto
 } from '../dto';
 import type { GtfsRtFeedSource, GtfsRtParseRequest } from '../dto/feed-source.dto';
@@ -139,8 +139,9 @@ async function parseFeed(source: GtfsRtFeedSource): Promise<void> {
     };
 
     assertAgencySourcesPresent(tripEntities, lookupIndex);
+    const goRealtimeAgencies = resolveGoRealtimeAgencies(goRealtime.entries, businessOrganisations);
     postMessage({ type: 'agency-lookup', agenciesById: lookupIndex.agencies,
-      organisationsByAgencyId: businessOrganisations });
+      organisationsByAgencyId: businessOrganisations, goRealtimeAgencies });
 
     for (let index = 0; index < tripEntities.length; index += CHUNK_SIZE) {
       const updates = tripEntities.slice(index, index + CHUNK_SIZE)
@@ -354,6 +355,7 @@ async function fetchBusinessOrganisations(): Promise<ReadonlyMap<string, Busines
 }
 
 async function fetchGoRealtime(): Promise<{
+  entries: readonly GoRealtimeDto[];
   bySboid: ReadonlyMap<string, GoRealtimeDto>;
   byAgencyId: ReadonlyMap<string, GoRealtimeDto>;
 }> {
@@ -366,6 +368,7 @@ async function fetchGoRealtime(): Promise<{
   const indexes = columns.map((column) => header.indexOf(column));
   if (indexes.some((index) => index < 0)) throw new Error('GO real-time CSV is missing required columns.');
 
+  const entries: GoRealtimeDto[] = [];
   const bySboid = new Map<string, GoRealtimeDto>();
   const byAgencyId = new Map<string, GoRealtimeDto>();
   for (const row of rows) {
@@ -373,6 +376,7 @@ async function fetchGoRealtime(): Promise<{
       .map((index) => row[index]?.trim() ?? '');
     if (!sboid && !vdvBetreiberId) continue;
     const entry = { sboid, descriptionEn, abbreviationEn, vdvBetreiberId, source };
+    entries.push(entry);
     if (sboid) bySboid.set(sboid, entry);
     const agencyId = vdvBetreiberId.split(':').at(-1)?.trim();
     if (vdvBetreiberId.includes(':') && agencyId) byAgencyId.set(agencyId, entry);
@@ -380,7 +384,30 @@ async function fetchGoRealtime(): Promise<{
   if (bySboid.size === 0 && byAgencyId.size === 0) {
     throw new Error('GO real-time CSV contains no organisations.');
   }
-  return { bySboid, byAgencyId };
+  return { entries, bySboid, byAgencyId };
+}
+
+function resolveGoRealtimeAgencies(
+  entries: readonly GoRealtimeDto[],
+  organisations: ReadonlyMap<string, BusinessOrganisationDto>
+): readonly GoRealtimeAgencyDto[] {
+  const agencyIdsBySboid = new Map<string, string>();
+  for (const [agencyId, organisation] of organisations) {
+    if (organisation.sboid !== '') {
+      agencyIdsBySboid.set(organisation.sboid, agencyId);
+    }
+  }
+
+  return entries.map(entry => {
+    let agencyId = agencyIdsBySboid.get(entry.sboid);
+    if (!agencyId) {
+      agencyId = entry.vdvBetreiberId.split(':').at(-1)?.trim();
+    }
+    if (!agencyId) {
+      agencyId = entry.sboid || entry.vdvBetreiberId;
+    }
+    return { agencyId, entry };
+  });
 }
 
 function assertAgencySourcesPresent(
