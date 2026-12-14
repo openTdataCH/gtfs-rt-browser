@@ -181,8 +181,8 @@
     </ng-template>
 
     <ng-template #activityChart>
-      <div class="text-secondary border-bottom bg-white px-3 py-2">
-        <app-gtfs-rt-comparison [reports]="monthlyActivityReports()" [day]="metadata()!.feedDay"
+      <div class="activity-chart-frame text-secondary border-bottom bg-white px-3 py-2">
+        <app-gtfs-rt-comparison [class.activity-fill]="isActivity" [reports]="monthlyActivityReports()" [day]="metadata()!.feedDay"
           [time]="nowTime()" [comparisonHour]="comparisonHour()" [agencyId]="agencyFilter()" [realtime]="activeRealtimeMessages()"
           [scheduled]="activeStaticTrips()" [selectable]="isActivity"
           [selectedMeasurement]="isActivity ? selectedAgencyMeasurement() : undefined"

@@ -250,6 +250,7 @@ th { white-space: nowrap; background: #f8f9fa; }
   .agency-activity-pane { grid-column: 1; display: flex; flex-direction: column; overflow: hidden; }
   .agency-activity-list { min-height: 0; overflow-y: auto; }
   .activity-chart-pane { grid-column: 2; overflow-y: auto; border-inline-start: 1px solid var(--bs-border-color); }
+  .activity-chart-pane > .activity-chart-frame { height: 100%; }
   .agency-activity-row { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 }
 
