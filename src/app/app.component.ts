@@ -131,6 +131,7 @@ export class AppComponent {
   private readonly agencyTrigger = viewChild<ElementRef<HTMLButtonElement>>('agencyTrigger');
   private readonly agencyPicker = viewChild<ElementRef<HTMLDivElement>>('agencyPicker');
   private readonly agencyResults = viewChild<ElementRef<HTMLUListElement>>('agencyResults');
+  private readonly agencyActivityList = viewChild<ElementRef<HTMLUListElement>>('agencyActivityList');
   private readonly initialQuery = new URLSearchParams(window.location.search);
   private readonly query = signal(window.location.search);
   private readonly timeOverride = computed(() => {
@@ -190,6 +191,7 @@ export class AppComponent {
   protected readonly monthlyActivityReports = signal<ReadonlyMap<string, GtfsRtStaticMonthlyReportDto>>(new Map());
   protected readonly selectedAgencyMeasurement = signal<ActivityMeasurement | undefined>(undefined);
   protected readonly showAgencyActivityPercentage = signal(false);
+  protected readonly agencyActivitySearch = signal('');
   protected readonly snapshotNeighbors = computed(() => {
     const current = this.feedSource.snapshotId;
     let previous: string | undefined;
@@ -469,6 +471,26 @@ export class AppComponent {
       maximum = Math.max(maximum, realtime ?? 0, scheduled ?? 0);
     }
     return { rows, maximum };
+  });
+  protected readonly visibleAgencyActivityRows = computed(() => {
+    const activity = this.agencyActivity();
+    if (activity === undefined) {
+      return [];
+    }
+    const search = this.agencyActivitySearch().trim().toLowerCase();
+    if (search === '') {
+      return activity.rows;
+    }
+    const organisations = this.organisationsByAgencyId();
+    const rows = activity.rows.filter(row => {
+      if (row.agencyId === '') {
+        return true;
+      }
+      const abbreviation = organisations.get(row.agencyId)?.abbreviationDe ?? '';
+      const agencyText = `${row.name ?? ''} ${row.linkLabel} ${row.agencyId} ${abbreviation}`.toLowerCase();
+      return agencyText.includes(search);
+    });
+    return rows;
   });
   protected readonly staticTripFiltered = computed(() => {
     const total = this.staticTripTotal();
@@ -1068,6 +1090,10 @@ export class AppComponent {
     }
     const href = this.location.prepareExternalUrl(path);
     return href;
+  }
+  protected filterAgencyActivity(query: string): void {
+    this.agencyActivitySearch.set(query);
+    this.agencyActivityList()?.nativeElement.scrollTo({ top: 0 });
   }
   protected openAgencyActivity(event: MouseEvent, agencyId: string): void {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {

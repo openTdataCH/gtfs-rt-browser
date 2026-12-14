@@ -54,6 +54,7 @@
 .activity-pane .timeline-shared-filters { padding: .5rem 1rem; }
 .agency-activity-legend { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
 .agency-activity-legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+.agency-activity-filter { width: min(100%, 15rem); }
 .agency-activity-swatch { width: .65rem; height: .65rem; border-radius: .12rem; }
 .agency-activity-realtime { background: #2468a4; }
 .agency-activity-scheduled { background: #8395ab; }

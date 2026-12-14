@@ -64,7 +64,8 @@
     }
 
     <ng-template #sharedTripFilters>
-      <div class="timeline-shared-filters align-items-start border-bottom bg-white" role="group" aria-label="Time and agency filters">
+      <div class="timeline-shared-filters align-items-start border-bottom bg-white" role="group"
+        [attr.aria-label]="isActivity ? 'Time filters' : 'Time and agency filters'">
         @if (snapshotLabel) {
           <div class="timeline-now-control timeline-now-section">
             <div class="timeline-count timeline-count-static timeline-snapshot-label">
@@ -98,84 +99,84 @@
             </div>
           </div>
         </section>
-        <div class="d-flex flex-column gap-1 mw-100">
-          <label id="timeline-agency-label" class="timeline-section-heading" for="timeline-agency">Agencies</label>
-          <div class="d-flex flex-wrap align-items-center gap-2">
-            <div class="agency-filter">
-              <button #agencyTrigger id="timeline-agency" type="button" class="form-select form-select-sm agency-select text-truncate"
-                popovertarget="agency-picker" aria-haspopup="dialog" aria-labelledby="timeline-agency-label timeline-agency-value"
-                (click)="positionAgencyPicker(agencyTrigger, agencyPicker)"
-                (keydown.arrowdown)="openAgencyPickerFromKeyboard($event, agencyTrigger, agencyPicker)"
-                (keydown.arrowup)="openAgencyPickerFromKeyboard($event, agencyTrigger, agencyPicker)">
-                <span id="timeline-agency-value">
-                  @let selectedAgency = selectedAgencyOption();
-                  @if (unmatchedAgency(); as agency) {
-                    Agency not found: {{ agency }}
-                  } @else if (selectedAgency) {
-                    {{ selectedAgency.name }} ({{ selectedAgency.count | number }})
-                  } @else {
-                    {{ agencyFilter() }}
+        @if (!isActivity) {
+          <div class="d-flex flex-column gap-1 mw-100">
+            <label id="timeline-agency-label" class="timeline-section-heading" for="timeline-agency">Agencies</label>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+              <div class="agency-filter">
+                <button #agencyTrigger id="timeline-agency" type="button" class="form-select form-select-sm agency-select text-truncate"
+                  popovertarget="agency-picker" aria-haspopup="dialog" aria-labelledby="timeline-agency-label timeline-agency-value"
+                  (click)="positionAgencyPicker(agencyTrigger, agencyPicker)"
+                  (keydown.arrowdown)="openAgencyPickerFromKeyboard($event, agencyTrigger, agencyPicker)"
+                  (keydown.arrowup)="openAgencyPickerFromKeyboard($event, agencyTrigger, agencyPicker)">
+                  <span id="timeline-agency-value">
+                    @let selectedAgency = selectedAgencyOption();
+                    @if (unmatchedAgency(); as agency) {
+                      Agency not found: {{ agency }}
+                    } @else if (selectedAgency) {
+                      {{ selectedAgency.name }} ({{ selectedAgency.count | number }})
+                    } @else {
+                      {{ agencyFilter() }}
+                    }
+                  </span>
+                </button>
+              </div>
+              <div #agencyPicker id="agency-picker" class="agency-picker" popover="auto" role="dialog" aria-label="Choose an agency"
+                (beforetoggle)="resetAgencySearch(agencyResults)" (toggle)="onAgencyPickerToggle(agencyPicker)">
+                @let options = matchingAgencyOptions();
+                @let totalRows = agencyChoices().length;
+                @let activeIndex = activeAgencyOptionIndex();
+                @let selectedKey = selectedAgencyOption()?.key;
+                <div class="p-2 flex-shrink-0">
+                  <div class="position-relative">
+                    <input #agencySearchInput type="search" class="form-control form-control-sm agency-picker-search" autofocus autocomplete="off"
+                      placeholder="Search agencies" aria-label="Search agencies" role="combobox" aria-autocomplete="list"
+                      aria-expanded="true" aria-controls="agency-picker-options"
+                      [attr.aria-activedescendant]="activeIndex < 0 ? null : 'agency-option-' + activeIndex"
+                      [value]="agencySearch()" (input)="searchAgencies(agencySearchInput.value)"
+                      (keydown)="handleAgencySearchKey($event, agencyPicker)">
+                    @if (agencySearch()) {
+                      <button type="button" class="btn-close position-absolute top-50 end-0 translate-middle-y me-2"
+                        aria-label="Clear agency search" (click)="clearAgencySearch(agencySearchInput)"></button>
+                    }
+                  </div>
+                </div>
+                <ul #agencyResults id="agency-picker-options" class="agency-picker-results list-unstyled mb-0"
+                  role="listbox" aria-labelledby="timeline-agency-label">
+                  @for (agency of options; track agency.key) {
+                    <li class="agency-option" role="option" [id]="'agency-option-' + $index"
+                      [class.agency-option-divider]="agency.agencyId === '_no_agency'"
+                      [attr.aria-selected]="selectedKey === agency.key" [class.active]="$index === activeIndex"
+                      (mousedown)="$event.preventDefault()" (click)="selectAgencyOption(agency, agencyPicker)">{{ agency.name }} ({{ agency.count | number }})</li>
                   }
-                </span>
-              </button>
-            </div>
-            <div #agencyPicker id="agency-picker" class="agency-picker" popover="auto" role="dialog" aria-label="Choose an agency"
-              (beforetoggle)="resetAgencySearch(agencyResults)" (toggle)="onAgencyPickerToggle(agencyPicker)">
-              @let options = matchingAgencyOptions();
-              @let totalRows = agencyChoices().length;
-              @let activeIndex = activeAgencyOptionIndex();
-              @let selectedKey = selectedAgencyOption()?.key;
-              <div class="p-2 flex-shrink-0">
-                <div class="position-relative">
-                  <input #agencySearchInput type="search" class="form-control form-control-sm agency-picker-search" autofocus autocomplete="off"
-                    placeholder="Search agencies" aria-label="Search agencies" role="combobox" aria-autocomplete="list"
-                    aria-expanded="true" aria-controls="agency-picker-options"
-                    [attr.aria-activedescendant]="activeIndex < 0 ? null : 'agency-option-' + activeIndex"
-                    [value]="agencySearch()" (input)="searchAgencies(agencySearchInput.value)"
-                    (keydown)="handleAgencySearchKey($event, agencyPicker)">
-                  @if (agencySearch()) {
-                    <button type="button" class="btn-close position-absolute top-50 end-0 translate-middle-y me-2"
-                      aria-label="Clear agency search" (click)="clearAgencySearch(agencySearchInput)"></button>
-                  }
+                </ul>
+                @if (!options.length) {
+                  <p class="small text-secondary px-2 pb-2 mb-0">No matching agencies.</p>
+                }
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 flex-shrink-0 border-top bg-light small text-secondary px-2 py-1">
+                  <span role="status">
+                    @if (options.length === totalRows) {
+                      {{ options.length | number }} {{ options.length === 1 ? 'row' : 'rows' }}
+                    } @else {
+                      {{ options.length | number }} of {{ totalRows | number }} rows
+                    }
+                  </span>
+                  <label class="d-inline-flex align-items-center gap-2 text-body">
+                    <input #agencyMessageFilter type="checkbox" class="form-check-input mt-0"
+                      [checked]="hideLowCountAgencies()" (change)="updateAgencyMessageFilter(agencyMessageFilter.checked)">
+                    <span>{{ minimumAgencyMessages }}+ messages only</span>
+                  </label>
                 </div>
               </div>
-              <ul #agencyResults id="agency-picker-options" class="agency-picker-results list-unstyled mb-0"
-                role="listbox" aria-labelledby="timeline-agency-label">
-                @for (agency of options; track agency.key) {
-                  <li class="agency-option" role="option" [id]="'agency-option-' + $index"
-                    [class.agency-option-divider]="agency.agencyId === '_no_agency'"
-                    [attr.aria-selected]="selectedKey === agency.key" [class.active]="$index === activeIndex"
-                    (mousedown)="$event.preventDefault()" (click)="selectAgencyOption(agency, agencyPicker)">{{ agency.name }} ({{ agency.count | number }})</li>
-                }
-              </ul>
-              @if (!options.length) {
-                <p class="small text-secondary px-2 pb-2 mb-0">No matching agencies.</p>
-              }
-              <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 flex-shrink-0 border-top bg-light small text-secondary px-2 py-1">
-                <span role="status">
-                  @if (options.length === totalRows) {
-                    {{ options.length | number }} {{ options.length === 1 ? 'row' : 'rows' }}
-                  } @else {
-                    {{ options.length | number }} of {{ totalRows | number }} rows
-                  }
-                </span>
-                <label class="d-inline-flex align-items-center gap-2 text-body">
-                  <input #agencyMessageFilter type="checkbox" class="form-check-input mt-0"
-                    [checked]="hideLowCountAgencies()" (change)="updateAgencyMessageFilter(agencyMessageFilter.checked)">
-                  <span>{{ minimumAgencyMessages }}+ messages only</span>
-                </label>
-              </div>
-            </div>
-            @if (!isActivity) {
               <div class="form-check ms-1">
                 <input id="active-trips-only" type="checkbox" class="form-check-input"
                   [checked]="activeTripsOnly()" [disabled]="timelineStatus() !== 'ready'"
                   (change)="updateActiveTripsOnly($event)">
                 <label class="form-check-label small" for="active-trips-only">Active trips</label>
               </div>
-            }
+            </div>
           </div>
-        </div>
+        }
       </div>
     </ng-template>
 
@@ -285,21 +286,39 @@
             <div class="activity-chart-pane">
               <ng-container [ngTemplateOutlet]="activityChart" />
             </div>
-            <section class="agency-activity-pane border-bottom px-3 py-3" aria-labelledby="agency-activity-heading">
+            <section class="agency-activity-pane border-bottom px-3 py-3" aria-label="Activity by agency">
               @let measurement = selectedAgencyMeasurement();
+              @let activity = agencyActivity();
+              @let activityRowCount = activity ? activity.rows.length : 0;
+              @let hasActivityRows = activityRowCount > 0;
+              @let visibleRows = visibleAgencyActivityRows();
               @let showPercentage = showAgencyActivityPercentage();
-              <div class="d-flex align-items-center flex-wrap flex-shrink-0 gap-2 mb-2">
-                <h2 id="agency-activity-heading" class="h6 mb-0">
-                  Activity by agency
-                  <span class="fw-normal text-secondary">· {{ measurement ? measurement.day + ' ' + measurement.time : nowTime() }}</span>
-                </h2>
+              <div class="d-flex align-items-end flex-wrap flex-shrink-0 gap-2 mb-2">
+                <div class="agency-activity-filter d-flex flex-column gap-1">
+                  <div class="d-flex flex-wrap align-items-baseline justify-content-between gap-1">
+                    <label for="activity-agency-search" class="timeline-section-heading">Filter by Agency</label>
+                    @if (hasActivityRows) {
+                      @let matchingAgencyCount = visibleRows.length - 1;
+                      @let totalAgencyCount = activityRowCount - 1;
+                      <span class="small text-secondary" role="status">
+                        {{ matchingAgencyCount | number }} / {{ totalAgencyCount | number }} {{ totalAgencyCount === 1 ? 'agency' : 'agencies' }}
+                      </span>
+                    }
+                  </div>
+                  <input #agencyActivitySearchInput id="activity-agency-search" type="search" class="form-control form-control-sm"
+                    placeholder="Name, abbreviation or ID" [attr.aria-controls]="hasActivityRows ? 'activity-agency-list' : null"
+                    [value]="agencyActivitySearch()" (input)="filterAgencyActivity(agencyActivitySearchInput.value)">
+                </div>
                 @if (measurement) {
-                  <button type="button" class="btn btn-outline-secondary btn-sm py-0" (click)="selectedAgencyMeasurement.set(undefined)">Reset selection</button>
+                  <div class="d-flex align-items-center flex-wrap gap-2 small text-secondary">
+                    <span>{{ measurement.day }} {{ measurement.time }}</span>
+                    <button type="button" class="btn btn-outline-secondary btn-sm py-0" (click)="selectedAgencyMeasurement.set(undefined)">Reset selection</button>
+                  </div>
                 }
               </div>
-              @if (agencyActivity(); as activity) {
-                @if (activity.rows.length) {
-                  <div class="d-flex flex-wrap flex-shrink-0 align-items-center justify-content-between gap-2 small text-secondary mb-2">
+              @if (activity) {
+                @if (hasActivityRows) {
+                  <div class="d-flex flex-wrap flex-shrink-0 align-items-center gap-2 small text-secondary mb-2">
                     <div class="agency-activity-legend" aria-hidden="true">
                       @if (showPercentage) {
                         <span><span class="agency-activity-swatch agency-activity-realtime"></span> GTFS-RT coverage (0–100%)</span>
@@ -308,14 +327,14 @@
                         <span><span class="agency-activity-swatch agency-activity-scheduled"></span> Active GTFS-S trips</span>
                       }
                     </div>
-                    <label class="d-inline-flex align-items-center gap-2">
+                    <label class="d-inline-flex align-items-center gap-2 ms-auto">
                       <input #agencyPercentage type="checkbox" class="form-check-input mt-0"
                         [checked]="showPercentage" (change)="showAgencyActivityPercentage.set(agencyPercentage.checked)">
                       <span>Coverage %</span>
                     </label>
                   </div>
-                  <ul class="agency-activity-list list-unstyled mb-0" role="list">
-                    @for (row of activity.rows; track row.agencyId) {
+                  <ul #agencyActivityList id="activity-agency-list" class="agency-activity-list list-unstyled mb-0" role="list">
+                    @for (row of visibleRows; track row.agencyId) {
                       @let coverage = row.coverage | percent:'1.0-0';
                       @let realtime = row.realtime | number;
                       @let scheduled = row.scheduled | number;
@@ -355,6 +374,9 @@
                       </li>
                     }
                   </ul>
+                  @if (visibleRows.length === 1) {
+                    <p class="small text-secondary my-2">No matching agencies.</p>
+                  }
                 } @else {
                   <p class="small text-secondary mb-0" role="status">No active messages or scheduled trips at this time.</p>
                 }
