@@ -1,6 +1,6 @@
 :host { display: block; min-width: 0; }
 .activity {
-  --plot-height: clamp(4.75rem, 11dvh, 7rem);
+  --plot-height: var(--activity-plot-height, clamp(4.75rem, 11dvh, 7rem));
   --heading-width: 3.5rem; --snapshot-width: .75rem;
   --edge-space: 3rem; --day-gap: 4px;
   margin: 0;

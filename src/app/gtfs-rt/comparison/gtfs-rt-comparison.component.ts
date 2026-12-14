@@ -1,10 +1,13 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, LOCALE_ID, computed, effect, inject, input, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, LOCALE_ID, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import type { GtfsRtStaticMonthlyReportDto } from '../dto/monthly-report.dto';
 
-interface ActivityPoint {
+export interface ActivityMeasurement {
   readonly day: string;
   readonly time: string;
+}
+
+interface ActivityPoint extends ActivityMeasurement {
   readonly realtime: number | undefined;
   readonly scheduled: number | undefined;
   readonly isNow: boolean;
@@ -35,6 +38,9 @@ export class GtfsRtComparisonComponent {
   readonly agencyId = input.required<string>();
   readonly realtime = input<number>();
   readonly scheduled = input<number>();
+  readonly selectable = input(false);
+  readonly selectedMeasurement = input<ActivityMeasurement>();
+  readonly measurementSelected = output<ActivityMeasurement | undefined>();
 
   private readonly scroller = viewChild<ElementRef<HTMLDivElement>>('activityScroll');
   private readonly locale = inject(LOCALE_ID);
@@ -100,9 +106,16 @@ export class GtfsRtComparisonComponent {
     const maximum = this.axisMaximum();
     const addDayGaps = !this.showAllHours();
     const highlightedTime = this.highlightHour() ? this.comparisonHourLabel() : undefined;
+    const interactive = this.selectable();
+    const selection = this.selectedMeasurement();
+    const points = this.points();
+    let selectedPoint = points.find(point => point.isNow);
+    if (selection !== undefined) {
+      selectedPoint = points.find(point => point.day === selection.day && point.time === selection.time);
+    }
     const days: { day: string; snapshotCount: number; gapBefore: boolean }[] = [];
     let gapCount = 0;
-    const snapshots = this.points().map(point => {
+    const snapshots = points.map(point => {
       const lastDay = days.at(-1);
       let startsDay = false;
       let gapBefore = false;
@@ -129,24 +142,26 @@ export class GtfsRtComparisonComponent {
       }
 
       let coverage = '—';
-      const ratio = coverageRatio(point);
+      const ratio = activityCoverageRatio(point.realtime, point.scheduled);
       if (ratio !== undefined) {
         coverage = this.percentFormat.format(ratio);
       }
 
+      const selected = point === selectedPoint;
       let dimmed = false;
-      if (highlightedTime !== undefined) {
-        dimmed = point.isNow ? false : point.time !== highlightedTime;
+      if (highlightedTime !== undefined && !selected && !point.isNow) {
+        dimmed = point.time !== highlightedTime;
       }
 
       const realtimeLabel = this.countLabel(point.realtime);
       const scheduledLabel = this.countLabel(point.scheduled);
       let heading = `${point.day} ${point.time}`;
       if (point.isNow) {
-        heading = `Selected · ${heading}`;
+        heading = `${interactive ? 'Current feed' : 'Selected'} · ${heading}`;
       }
       const description = `${heading}\nActive GTFS-RT messages: ${realtimeLabel}\nActive GTFS-S trips: ${scheduledLabel}\nCoverage: ${coverage}`;
-      return { point, realtimeHeight, scheduledHeight, description, startsDay, gapBefore, dimmed };
+      const tabStop = selected || (selectedPoint === undefined && point.isNow);
+      return { point, realtimeHeight, scheduledHeight, description, startsDay, gapBefore, dimmed, selected, tabStop };
     });
     return { snapshots, days, gapCount };
   });
@@ -176,7 +191,7 @@ export class GtfsRtComparisonComponent {
     if (scroller === undefined) {
       return;
     }
-    const selected = scroller.querySelector<HTMLElement>('.activity-snapshot-cell.activity-now');
+    const selected = scroller.querySelector<HTMLElement>('.activity-bars[tabindex="0"]')?.parentElement;
     if (!selected) {
       return;
     }
@@ -196,6 +211,18 @@ export class GtfsRtComparisonComponent {
       return;
     }
     this.positionTooltip(bar, description);
+  }
+
+  protected selectMeasurement(point: ActivityPoint, event: Event): void {
+    if (!this.selectable()) {
+      return;
+    }
+    event.preventDefault();
+    if (point.isNow) {
+      this.measurementSelected.emit(undefined);
+      return;
+    }
+    this.measurementSelected.emit({ day: point.day, time: point.time });
   }
 
   protected focusAdjacentSnapshot(event: Event, direction: -1 | 1): void {
@@ -334,17 +361,17 @@ function reportMonthPoints(
   return points;
 }
 
-function coverageRatio(point: ActivityPoint): number | undefined {
-  if (point.realtime === undefined) {
+export function activityCoverageRatio(realtime: number | undefined, scheduled: number | undefined): number | undefined {
+  if (realtime === undefined) {
     return undefined;
   }
-  if (point.scheduled === undefined) {
+  if (scheduled === undefined) {
     return undefined;
   }
-  if (point.scheduled <= 0) {
+  if (scheduled <= 0) {
     return undefined;
   }
-  const ratio = Math.min(point.realtime / point.scheduled, 1);
+  const ratio = Math.min(realtime / scheduled, 1);
   return ratio;
 }
 
