@@ -189,6 +189,7 @@ export class AppComponent {
   protected readonly staticTripTimeRangesByAgency = signal<ReadonlyMap<string, readonly number[]>>(new Map());
   protected readonly monthlyActivityReports = signal<ReadonlyMap<string, GtfsRtStaticMonthlyReportDto>>(new Map());
   protected readonly selectedAgencyMeasurement = signal<ActivityMeasurement | undefined>(undefined);
+  protected readonly showAgencyActivityPercentage = signal(false);
   protected readonly snapshotNeighbors = computed(() => {
     const current = this.feedSource.snapshotId;
     let previous: string | undefined;
@@ -428,7 +429,14 @@ export class AppComponent {
       maximum = Math.max(maximum, realtime ?? 0, scheduled ?? 0);
     }
 
+    const showPercentage = this.showAgencyActivityPercentage();
     rows.sort((left, right) => {
+      if (showPercentage) {
+        const byCoverage = (right.coverage ?? -1) - (left.coverage ?? -1);
+        if (byCoverage !== 0) {
+          return byCoverage;
+        }
+      }
       const byScheduled = (right.scheduled ?? 0) - (left.scheduled ?? 0);
       if (byScheduled !== 0) {
         return byScheduled;
@@ -1032,12 +1040,13 @@ export class AppComponent {
     const href = this.location.prepareExternalUrl(`${TRIP_VIEW_PATHS.activity}?${params.toString()}`);
     return href;
   }
-  protected openAgencyActivity(event: MouseEvent, agencyId: string): void {
+  protected openAgencyActivity(event: MouseEvent, agencyId: string, activityPane: HTMLElement): void {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
       return;
     }
     event.preventDefault();
     this.applyAgencyFilter(agencyId);
+    activityPane.scrollTo({ top: 0 });
   }
   protected openSnapshot(snapshot: string | undefined): void {
     if (snapshot === undefined) {
