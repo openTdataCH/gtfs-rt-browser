@@ -1040,12 +1040,13 @@ export class AppComponent {
     const href = this.location.prepareExternalUrl(`${TRIP_VIEW_PATHS.activity}?${params.toString()}`);
     return href;
   }
-  protected openAgencyActivity(event: MouseEvent, agencyId: string, activityPane: HTMLElement): void {
+  protected openAgencyActivity(event: MouseEvent, agencyId: string, activityPane: HTMLElement, agencyActivityPane: HTMLElement): void {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
       return;
     }
     event.preventDefault();
     this.applyAgencyFilter(agencyId);
+    agencyActivityPane.scrollTo({ top: 0 });
     activityPane.scrollTo({ top: 0 });
   }
   protected openSnapshot(snapshot: string | undefined): void {

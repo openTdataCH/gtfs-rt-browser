@@ -280,10 +280,12 @@
             @else { <span class="text-secondary">No TripUpdate messages are available.</span> }
           </section>
         } @else if (isActivity) {
-          <section #activityPane class="activity-pane flex-grow-1 overflow-auto" aria-label="Trip activity">
+          <section #activityPane class="activity-pane flex-grow-1 bg-white" aria-label="Trip activity">
             <ng-container [ngTemplateOutlet]="sharedTripFilters" />
-            <ng-container [ngTemplateOutlet]="activityChart" />
-            <section class="border-bottom bg-white px-3 py-3" aria-labelledby="agency-activity-heading">
+            <div class="activity-chart-pane">
+              <ng-container [ngTemplateOutlet]="activityChart" />
+            </div>
+            <section #agencyActivityPane class="agency-activity-pane border-bottom px-3 py-3" aria-labelledby="agency-activity-heading">
               @let measurement = selectedAgencyMeasurement();
               @let showPercentage = showAgencyActivityPercentage();
               <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
@@ -319,36 +321,37 @@
                       @let scheduled = row.scheduled | number;
                       @let isSelected = row.agencyId === agencyFilter();
                       @let realtimeWidth = showPercentage ? (row.coverage ?? 0) * 100 : (row.realtime ?? 0) / activity.maximum * 100;
-                      <li class="agency-activity-row" [class.selected]="isSelected">
-                        <span class="agency-activity-name">
-                          @if (row.name) {
-                            {{ row.name + ' ' }}
-                          }
-                          <a [href]="agencyActivityHref(row.agencyId)" [attr.aria-current]="isSelected ? 'true' : null"
-                            (click)="openAgencyActivity($event, row.agencyId, activityPane)">
+                      @let labelId = 'agency-activity-label-' + $index;
+                      @let countsId = 'agency-activity-counts-' + $index;
+                      <li>
+                        <a class="agency-activity-row text-reset text-decoration-none" [class.selected]="isSelected"
+                          [href]="agencyActivityHref(row.agencyId)" [attr.aria-current]="isSelected ? 'true' : null"
+                          [attr.aria-labelledby]="labelId" [attr.aria-describedby]="countsId"
+                          (click)="openAgencyActivity($event, row.agencyId, activityPane, agencyActivityPane)">
+                          <span class="agency-activity-name" [id]="labelId">
                             @if (row.name) {
-                              <span class="visually-hidden">{{ row.name + ' ' }}</span>
+                              {{ row.name + ' ' }}
                             }
-                            {{ row.linkLabel }}
-                          </a>
-                        </span>
-                        <div class="agency-activity-measure">
-                          <div class="agency-activity-track" aria-hidden="true">
-                            @if (!showPercentage) {
-                              <div class="agency-activity-bar agency-activity-scheduled" [style.width.%]="(row.scheduled ?? 0) / activity.maximum * 100"></div>
-                            }
-                            <div class="agency-activity-bar agency-activity-realtime" [style.width.%]="realtimeWidth">
+                            <span class="link-primary text-decoration-underline">{{ row.linkLabel }}</span>
+                          </span>
+                          <div class="agency-activity-measure">
+                            <div class="agency-activity-track" aria-hidden="true">
                               @if (!showPercentage) {
-                                @if (row.scheduled && row.realtime !== undefined && row.realtime > row.scheduled) {
-                                  <span class="agency-activity-scheduled-marker" [style.inset-inline-start.%]="row.scheduled / row.realtime * 100"></span>
-                                }
+                                <div class="agency-activity-bar agency-activity-scheduled" [style.width.%]="(row.scheduled ?? 0) / activity.maximum * 100"></div>
                               }
-                              <span class="agency-activity-coverage">{{ coverage ?? '—' }}</span>
+                              <div class="agency-activity-bar agency-activity-realtime" [style.width.%]="realtimeWidth">
+                                @if (!showPercentage) {
+                                  @if (row.scheduled && row.realtime !== undefined && row.realtime > row.scheduled) {
+                                    <span class="agency-activity-scheduled-marker" [style.inset-inline-start.%]="row.scheduled / row.realtime * 100"></span>
+                                  }
+                                }
+                                <span class="agency-activity-coverage">{{ coverage ?? '—' }}</span>
+                              </div>
                             </div>
+                            <span aria-hidden="true">{{ realtime ?? '—' }} / {{ scheduled ?? '—' }}</span>
+                            <span class="visually-hidden" [id]="countsId">Active GTFS-RT messages: {{ realtime ?? 'unavailable' }}. Active GTFS-S trips: {{ scheduled ?? 'unavailable' }}. Coverage: {{ coverage ?? 'unavailable' }}.</span>
                           </div>
-                          <span aria-hidden="true">{{ realtime ?? '—' }} / {{ scheduled ?? '—' }}</span>
-                          <span class="visually-hidden">Active GTFS-RT messages: {{ realtime ?? 'unavailable' }}. Active GTFS-S trips: {{ scheduled ?? 'unavailable' }}. Coverage: {{ coverage ?? 'unavailable' }}.</span>
-                        </div>
+                        </a>
                       </li>
                     }
                   </ul>
