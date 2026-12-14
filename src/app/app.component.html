@@ -180,6 +180,53 @@
       </div>
     </ng-template>
 
+    <ng-template #agencyActivityRow let-row let-countMaximum="countMaximum" let-index="index">
+      @let showPercentage = showAgencyActivityPercentage();
+      @let coverage = row.coverage | percent:'1.0-0';
+      @let realtime = row.realtime | number;
+      @let scheduled = row.scheduled | number;
+      @let isSelected = row.agencyId === agencyFilter();
+      @let realtimeWidth = showPercentage ? (row.coverage ?? 0) * 100 : (row.realtime ?? 0) / countMaximum * 100;
+      @let labelId = 'agency-activity-label-' + index;
+      @let countsId = 'agency-activity-counts-' + index;
+      <a #agencyActivityLink class="agency-activity-row text-reset text-decoration-none" [class.selected]="isSelected"
+        [href]="agencyActivityHref(row.agencyId)" [attr.aria-current]="isSelected ? 'true' : null"
+        [attr.aria-labelledby]="labelId" [attr.aria-describedby]="countsId"
+        (click)="openAgencyActivity($event, row.agencyId)">
+        <span class="agency-activity-name" [id]="labelId">
+          @if (row.name) {
+            {{ row.name + ' ' }}
+          }
+          {{ row.linkLabel }}
+        </span>
+        <div class="agency-activity-measure">
+          <div class="agency-activity-track" aria-hidden="true">
+            @if (!showPercentage) {
+              <div class="agency-activity-bar agency-activity-scheduled" [style.width.%]="(row.scheduled ?? 0) / countMaximum * 100"></div>
+            }
+            <div class="agency-activity-bar agency-activity-realtime" [style.width.%]="realtimeWidth">
+              @if (!showPercentage) {
+                @if (row.scheduled && row.realtime !== undefined && row.realtime > row.scheduled) {
+                  <span class="agency-activity-scheduled-marker" [style.inset-inline-start.%]="row.scheduled / row.realtime * 100"></span>
+                }
+              }
+              <span class="agency-activity-coverage">{{ coverage ?? '—' }}</span>
+            </div>
+          </div>
+          <span aria-hidden="true">{{ realtime ?? '—' }} / {{ scheduled ?? '—' }}</span>
+          <span class="visually-hidden" [id]="countsId">Active GTFS-RT messages: {{ realtime ?? 'unavailable' }}. Active GTFS-S trips: {{ scheduled ?? 'unavailable' }}. Coverage: {{ coverage ?? 'unavailable' }}.</span>
+        </div>
+      </a>
+      @if (row.agencyId !== '') {
+        @if (isSelected) {
+          <button type="button" class="btn btn-primary btn-sm agency-activity-clear" aria-label="Clear agency selection"
+            title="Clear agency selection" (click)="clearActivityAgencySelection(agencyActivityLink)">
+            <span aria-hidden="true">✓</span>
+          </button>
+        }
+      }
+    </ng-template>
+
     <ng-template #activityChart>
       <div class="activity-chart-frame text-secondary border-bottom bg-white px-3 py-2">
         <app-gtfs-rt-comparison [class.activity-fill]="isActivity" [reports]="monthlyActivityReports()" [day]="metadata()!.feedDay"
@@ -293,15 +340,13 @@
               @let hasActivityRows = activityRowCount > 0;
               @let visibleRows = visibleAgencyActivityRows();
               @let showPercentage = showAgencyActivityPercentage();
-              <div class="d-flex align-items-end flex-wrap flex-shrink-0 gap-2 mb-2">
+              <div class="d-flex align-items-end flex-wrap flex-shrink-0 gap-3 mb-2">
                 <div class="agency-activity-filter d-flex flex-column gap-1">
                   <div class="d-flex flex-wrap align-items-baseline justify-content-between gap-1">
                     <label for="activity-agency-search" class="timeline-section-heading">Filter by Agency</label>
                     @if (hasActivityRows) {
-                      @let matchingAgencyCount = visibleRows.length - 1;
-                      @let totalAgencyCount = activityRowCount - 1;
                       <span class="small text-secondary" role="status">
-                        {{ matchingAgencyCount | number }} / {{ totalAgencyCount | number }} {{ totalAgencyCount === 1 ? 'agency' : 'agencies' }}
+                        {{ visibleRows.length | number }} / {{ activityRowCount | number }} {{ activityRowCount === 1 ? 'agency' : 'agencies' }}
                       </span>
                     }
                   </div>
@@ -309,6 +354,14 @@
                     placeholder="Name, abbreviation or ID" [attr.aria-controls]="hasActivityRows ? 'activity-agency-list' : null"
                     [value]="agencyActivitySearch()" (input)="filterAgencyActivity(agencyActivitySearchInput.value)">
                 </div>
+                @if (activity) {
+                  @if (activity.allAgencies; as allAgencies) {
+                    <div class="agency-activity-summary">
+                      <ng-container [ngTemplateOutlet]="agencyActivityRow"
+                        [ngTemplateOutletContext]="{ $implicit: allAgencies, countMaximum: activity.allAgenciesMaximum, index: 'all' }" />
+                    </div>
+                  }
+                }
                 @if (measurement) {
                   <div class="d-flex align-items-center flex-wrap gap-2 small text-secondary">
                     <span>{{ measurement.day }} {{ measurement.time }}</span>
@@ -335,46 +388,13 @@
                   </div>
                   <ul #agencyActivityList id="activity-agency-list" class="agency-activity-list list-unstyled mb-0" role="list">
                     @for (row of visibleRows; track row.agencyId) {
-                      @let coverage = row.coverage | percent:'1.0-0';
-                      @let realtime = row.realtime | number;
-                      @let scheduled = row.scheduled | number;
-                      @let isSelected = row.agencyId === agencyFilter();
-                      @let realtimeWidth = showPercentage ? (row.coverage ?? 0) * 100 : (row.realtime ?? 0) / activity.maximum * 100;
-                      @let labelId = 'agency-activity-label-' + $index;
-                      @let countsId = 'agency-activity-counts-' + $index;
-                      <li>
-                        <a class="agency-activity-row text-reset text-decoration-none" [class.selected]="isSelected"
-                          [href]="agencyActivityHref(row.agencyId)" [attr.aria-current]="isSelected ? 'true' : null"
-                          [attr.aria-labelledby]="labelId" [attr.aria-describedby]="countsId"
-                          (click)="openAgencyActivity($event, row.agencyId)">
-                          <span class="agency-activity-name" [id]="labelId">
-                            @if (row.name) {
-                              {{ row.name + ' ' }}
-                            }
-                            {{ row.linkLabel }}
-                          </span>
-                          <div class="agency-activity-measure">
-                            <div class="agency-activity-track" aria-hidden="true">
-                              @if (!showPercentage) {
-                                <div class="agency-activity-bar agency-activity-scheduled" [style.width.%]="(row.scheduled ?? 0) / activity.maximum * 100"></div>
-                              }
-                              <div class="agency-activity-bar agency-activity-realtime" [style.width.%]="realtimeWidth">
-                                @if (!showPercentage) {
-                                  @if (row.scheduled && row.realtime !== undefined && row.realtime > row.scheduled) {
-                                    <span class="agency-activity-scheduled-marker" [style.inset-inline-start.%]="row.scheduled / row.realtime * 100"></span>
-                                  }
-                                }
-                                <span class="agency-activity-coverage">{{ coverage ?? '—' }}</span>
-                              </div>
-                            </div>
-                            <span aria-hidden="true">{{ realtime ?? '—' }} / {{ scheduled ?? '—' }}</span>
-                            <span class="visually-hidden" [id]="countsId">Active GTFS-RT messages: {{ realtime ?? 'unavailable' }}. Active GTFS-S trips: {{ scheduled ?? 'unavailable' }}. Coverage: {{ coverage ?? 'unavailable' }}.</span>
-                          </div>
-                        </a>
+                      <li class="position-relative">
+                        <ng-container [ngTemplateOutlet]="agencyActivityRow"
+                          [ngTemplateOutletContext]="{ $implicit: row, countMaximum: activity.agencyMaximum, index: $index }" />
                       </li>
                     }
                   </ul>
-                  @if (visibleRows.length === 1) {
+                  @if (visibleRows.length === 0) {
                     <p class="small text-secondary my-2">No matching agencies.</p>
                   }
                 } @else {

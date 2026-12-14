@@ -404,7 +404,8 @@ export class AppComponent {
     const agencies = this.agenciesById();
     const organisations = this.organisationsByAgencyId();
     const rows: AgencyActivityRow[] = [];
-    let maximum = 0;
+    let agencyMaximum = 1;
+    let allAgenciesMaximum = 1;
     let totalRealtime = 0;
     let totalScheduled = 0;
     for (const agencyId of agencyIds) {
@@ -434,7 +435,7 @@ export class AppComponent {
       rows.push({ agencyId, name, linkLabel, realtime, scheduled, coverage });
       totalRealtime += realtime ?? 0;
       totalScheduled += scheduled ?? 0;
-      maximum = Math.max(maximum, realtime ?? 0, scheduled ?? 0);
+      agencyMaximum = Math.max(agencyMaximum, realtime ?? 0, scheduled ?? 0);
     }
 
     const showPercentage = this.showAgencyActivityPercentage();
@@ -457,6 +458,7 @@ export class AppComponent {
       }
       return left.agencyId.localeCompare(right.agencyId);
     });
+    let allAgencies: AgencyActivityRow | undefined;
     if (rows.length > 0) {
       let realtime = reportedRealtimeTotal;
       if (realtime === undefined && realtimeByAgency !== undefined) {
@@ -467,10 +469,10 @@ export class AppComponent {
         scheduled = totalScheduled;
       }
       const coverage = activityCoverageRatio(realtime, scheduled);
-      rows.unshift({ agencyId: '', name: undefined, linkLabel: 'All agencies', realtime, scheduled, coverage });
-      maximum = Math.max(maximum, realtime ?? 0, scheduled ?? 0);
+      allAgencies = { agencyId: '', name: undefined, linkLabel: 'All agencies', realtime, scheduled, coverage };
+      allAgenciesMaximum = Math.max(1, realtime ?? 0, scheduled ?? 0);
     }
-    return { rows, maximum };
+    return { rows, agencyMaximum, allAgencies, allAgenciesMaximum };
   });
   protected readonly visibleAgencyActivityRows = computed(() => {
     const activity = this.agencyActivity();
@@ -483,9 +485,6 @@ export class AppComponent {
     }
     const organisations = this.organisationsByAgencyId();
     const rows = activity.rows.filter(row => {
-      if (row.agencyId === '') {
-        return true;
-      }
       const abbreviation = organisations.get(row.agencyId)?.abbreviationDe ?? '';
       const agencyText = `${row.name ?? ''} ${row.linkLabel} ${row.agencyId} ${abbreviation}`.toLowerCase();
       return agencyText.includes(search);
@@ -1094,6 +1093,10 @@ export class AppComponent {
   protected filterAgencyActivity(query: string): void {
     this.agencyActivitySearch.set(query);
     this.agencyActivityList()?.nativeElement.scrollTo({ top: 0 });
+  }
+  protected clearActivityAgencySelection(rowLink: HTMLAnchorElement): void {
+    this.applyAgencyFilter('');
+    rowLink.focus({ preventScroll: true });
   }
   protected openAgencyActivity(event: MouseEvent, agencyId: string): void {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
