@@ -280,15 +280,15 @@
             @else { <span class="text-secondary">No TripUpdate messages are available.</span> }
           </section>
         } @else if (isActivity) {
-          <section #activityPane class="activity-pane flex-grow-1 bg-white" aria-label="Trip activity">
+          <section class="activity-pane flex-grow-1 bg-white" aria-label="Trip activity">
             <ng-container [ngTemplateOutlet]="sharedTripFilters" />
             <div class="activity-chart-pane">
               <ng-container [ngTemplateOutlet]="activityChart" />
             </div>
-            <section #agencyActivityPane class="agency-activity-pane border-bottom px-3 py-3" aria-labelledby="agency-activity-heading">
+            <section class="agency-activity-pane border-bottom px-3 py-3" aria-labelledby="agency-activity-heading">
               @let measurement = selectedAgencyMeasurement();
               @let showPercentage = showAgencyActivityPercentage();
-              <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
+              <div class="d-flex align-items-center flex-wrap flex-shrink-0 gap-2 mb-2">
                 <h2 id="agency-activity-heading" class="h6 mb-0">
                   Activity by agency
                   <span class="fw-normal text-secondary">· {{ measurement ? measurement.day + ' ' + measurement.time : nowTime() }}</span>
@@ -299,7 +299,7 @@
               </div>
               @if (agencyActivity(); as activity) {
                 @if (activity.rows.length) {
-                  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 small text-secondary mb-2">
+                  <div class="d-flex flex-wrap flex-shrink-0 align-items-center justify-content-between gap-2 small text-secondary mb-2">
                     <div class="agency-activity-legend" aria-hidden="true">
                       @if (showPercentage) {
                         <span><span class="agency-activity-swatch agency-activity-realtime"></span> GTFS-RT coverage (0–100%)</span>
@@ -314,7 +314,7 @@
                       <span>Coverage %</span>
                     </label>
                   </div>
-                  <ul class="list-unstyled mb-0" role="list">
+                  <ul class="agency-activity-list list-unstyled mb-0" role="list">
                     @for (row of activity.rows; track row.agencyId) {
                       @let coverage = row.coverage | percent:'1.0-0';
                       @let realtime = row.realtime | number;
@@ -327,7 +327,7 @@
                         <a class="agency-activity-row text-reset text-decoration-none" [class.selected]="isSelected"
                           [href]="agencyActivityHref(row.agencyId)" [attr.aria-current]="isSelected ? 'true' : null"
                           [attr.aria-labelledby]="labelId" [attr.aria-describedby]="countsId"
-                          (click)="openAgencyActivity($event, row.agencyId, activityPane, agencyActivityPane)">
+                          (click)="openAgencyActivity($event, row.agencyId)">
                           <span class="agency-activity-name" [id]="labelId">
                             @if (row.name) {
                               {{ row.name + ' ' }}
