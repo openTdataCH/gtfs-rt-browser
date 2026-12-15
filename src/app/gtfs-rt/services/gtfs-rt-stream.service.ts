@@ -1,7 +1,9 @@
 import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { AgencyJSON, GtfsDayTripTimelineRow, RouteJSON, StopJSON } from '../../gtfs-static/dto';
-import { BusinessOrganisationDto, FeedMetadataDto, GoRealtimeAgencyDto, TripTimelineUpdateDto, TripUpdateDto } from '../dto';
+import {
+  BusinessOrganisationDto, FeedMetadataDto, GoRealtimeAgencyDto, GoRealtimeIdentifiers, TripTimelineUpdateDto, TripUpdateDto
+} from '../dto';
 import type { GtfsRtFeedSource, GtfsRtParseRequest } from '../dto/feed-source.dto';
 import { TripUpdate } from '../models';
 import type { ShapesGraphMappings } from '../../map/shapes-graph';
@@ -11,6 +13,7 @@ interface AgencyLookupEvent {
   readonly agenciesById: ReadonlyMap<string, AgencyJSON>;
   readonly organisationsByAgencyId: ReadonlyMap<string, BusinessOrganisationDto>;
   readonly goRealtimeAgencies: readonly GoRealtimeAgencyDto[];
+  readonly goRealtimeIdentifiers: GoRealtimeIdentifiers;
 }
 
 export type GtfsRtStreamEvent =

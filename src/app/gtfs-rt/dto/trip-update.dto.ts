@@ -51,6 +51,11 @@ export interface GoRealtimeAgencyDto {
   readonly entry: GoRealtimeDto;
 }
 
+export interface GoRealtimeIdentifiers {
+  readonly sboids: ReadonlySet<string>;
+  readonly vdvAgencyIds: ReadonlySet<string>;
+}
+
 export interface TripDescriptorDto {
   readonly tripId?: string;
   readonly originalTripId?: string;

@@ -9,7 +9,7 @@ import { APP_URLS } from './config';
 import { MapComponent } from './map/map.component';
 import type { TripPositionUpdate } from './map/trip-position';
 import { resultShapeEdgeIds, type ShapesGraphMappings } from './map/shapes-graph';
-import { BusinessOrganisationDto, FeedMetadataDto, GoRealtimeAgencyDto } from './gtfs-rt/dto';
+import { BusinessOrganisationDto, FeedMetadataDto, GoRealtimeAgencyDto, GoRealtimeIdentifiers } from './gtfs-rt/dto';
 import type { GtfsRtFeedSource } from './gtfs-rt/dto/feed-source.dto';
 import type { GtfsRtStaticMonthlyReportDto } from './gtfs-rt/dto/monthly-report.dto';
 import { StopTimeUpdate, TripUpdate } from './gtfs-rt/models';
@@ -26,6 +26,7 @@ const TIMELINE_START_MINUTES = 3 * 60;
 const TIMELINE_END_MINUTES = 27 * 60;
 const NOW_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const WITHOUT_REALTIME_AND_STATIC_LABEL = 'Agencies with no active GTFS-RT and no GTFS-static entry';
+const NOT_LISTED_IN_GO_REALTIME_LABEL = 'GTFS-RT agencies not listed in GO-realtime';
 const STATIC_WITHOUT_REALTIME_SECTION_ID = 'static-without-realtime';
 
 type TripView = 'operators' | 'timeline' | 'map' | 'errors';
@@ -73,10 +74,12 @@ interface AgencyActivityRow {
   readonly realtime: number | undefined;
   readonly scheduled: number | undefined;
   readonly coverage: number | undefined;
+  readonly unlistedRealtimeMessages?: number;
+  readonly sboid?: string;
 }
 
 interface GoRealtimeSummaryMetric {
-  readonly id: 'total' | 'withoutRealtime' | 'withoutRealtimeAndStatic';
+  readonly id: 'total' | 'withoutRealtime' | 'withoutRealtimeAndStatic' | 'notListedInGoRealtime';
   readonly label: string;
   readonly count: number | undefined;
 }
@@ -273,6 +276,7 @@ export class AppComponent {
   private readonly agenciesById = signal<ReadonlyMap<string, AgencyJSON> | undefined>(undefined);
   private readonly organisationsByAgencyId = signal<ReadonlyMap<string, BusinessOrganisationDto>>(new Map());
   private readonly goRealtimeAgencies = signal<readonly GoRealtimeAgencyDto[]>([]);
+  private readonly goRealtimeIdentifiers = signal<GoRealtimeIdentifiers | undefined>(undefined);
   private readonly goRealtimeByAgencyId = computed(() => {
     const byAgencyId = new Map<string, GoRealtimeAgencyDto>();
     for (const agency of this.goRealtimeAgencies()) {
@@ -424,6 +428,43 @@ export class AppComponent {
     }
     return total;
   });
+  private readonly unlistedRealtimeByAgency = computed(() => {
+    const measurement = this.selectedAgencyMeasurement();
+    const counts = new Map<string, number>();
+    if (measurement === undefined) {
+      if (this.parseState().status !== 'complete') {
+        return undefined;
+      }
+      for (const item of this.items()) {
+        if (item.dto.goRealtimeStatus === 'not-listed') {
+          const count = counts.get(item.agencyId) ?? 0;
+          counts.set(item.agencyId, count + 1);
+        }
+      }
+      return counts;
+    }
+
+    const identifiers = this.goRealtimeIdentifiers();
+    const month = measurement.day.slice(0, 7);
+    const day = measurement.day.slice(8);
+    const time = measurement.time.replace(':', '');
+    const reportedCounts = this.monthlyActivityReports().get(month)?.gtfs_rt_by_agency?.[day]?.[time];
+    if (identifiers === undefined || reportedCounts === undefined) {
+      return undefined;
+    }
+    const organisations = this.organisationsByAgencyId();
+    for (const [agencyId, count] of Object.entries(reportedCounts)) {
+      if (count <= 0 || agencyId === '' || agencyId === 'n_a' || agencyId === '_no_agency') {
+        continue;
+      }
+      const sboid = organisations.get(agencyId)?.sboid;
+      const isListed = sboid ? identifiers.sboids.has(sboid) : identifiers.vdvAgencyIds.has(agencyId);
+      if (!isListed) {
+        counts.set(agencyId, count);
+      }
+    }
+    return counts;
+  });
   protected readonly agencyActivity = computed(() => {
     const measurement = this.selectedAgencyMeasurement();
     let realtimeByAgency: ReadonlyMap<string, number> | undefined;
@@ -451,6 +492,7 @@ export class AppComponent {
     }
 
     const goRealtimeAgencies = this.goRealtimeByAgencyId();
+    const unlistedRealtimeAgencies = this.unlistedRealtimeByAgency();
     const hasCounts = realtimeByAgency !== undefined || scheduledByAgency !== undefined;
     if (!hasCounts && goRealtimeAgencies.size === 0) {
       return undefined;
@@ -460,6 +502,9 @@ export class AppComponent {
       agencyIds.add(agencyId);
     }
     for (const agencyId of scheduledByAgency?.keys() ?? []) {
+      agencyIds.add(agencyId);
+    }
+    for (const agencyId of unlistedRealtimeAgencies?.keys() ?? []) {
       agencyIds.add(agencyId);
     }
     const agencies = this.agenciesById();
@@ -482,7 +527,9 @@ export class AppComponent {
         scheduled = scheduledByAgency.get(agencyId) ?? 0;
       }
       const listedAgency = goRealtimeAgencies.get(agencyId);
-      if (listedAgency === undefined && (realtime ?? 0) === 0 && (scheduled ?? 0) === 0) {
+      const unlistedRealtimeMessages = unlistedRealtimeAgencies?.get(agencyId);
+      const hasActivity = (realtime ?? 0) > 0 || (scheduled ?? 0) > 0;
+      if (listedAgency === undefined && unlistedRealtimeMessages === undefined && !hasActivity) {
         continue;
       }
 
@@ -491,6 +538,7 @@ export class AppComponent {
       const staticAgency = agencies?.get(agencyId);
       const missingFromStaticFeed = agencyId !== '_no_agency' && agencies !== undefined && staticAgency === undefined;
       const staticAgencyWithoutRealtime = staticAgency !== undefined && realtime === 0;
+      const organisation = organisations.get(agencyId);
       if (listedAgency !== undefined && realtime === 0) {
         goRealtimeWithoutMessages++;
         if (missingFromStaticFeed) {
@@ -498,7 +546,7 @@ export class AppComponent {
         }
       }
       if (agencyId !== '_no_agency') {
-        let agencyName = organisations.get(agencyId)?.descriptionDe;
+        let agencyName = organisation?.descriptionDe;
         if (!agencyName) {
           agencyName = staticAgency?.agency_name;
         }
@@ -515,7 +563,10 @@ export class AppComponent {
         }
       }
       const coverage = activityCoverageRatio(realtime, scheduled);
-      const row = { agencyId, name, linkLabel, staticAgencyWithoutRealtime, missingFromStaticFeed, realtime, scheduled, coverage };
+      const row = {
+        agencyId, name, linkLabel, staticAgencyWithoutRealtime, missingFromStaticFeed, realtime, scheduled, coverage,
+        unlistedRealtimeMessages, sboid: organisation?.sboid
+      };
       if (agencyId === '_no_agency') {
         unknownAgency = row;
       } else {
@@ -590,6 +641,9 @@ export class AppComponent {
         {
           id: 'withoutRealtimeAndStatic', label: WITHOUT_REALTIME_AND_STATIC_LABEL,
           count: hasBothSources ? goRealtimeWithoutEitherFeed : undefined
+        },
+        {
+          id: 'notListedInGoRealtime', label: NOT_LISTED_IN_GO_REALTIME_LABEL, count: unlistedRealtimeAgencies?.size
         }
       ];
     }
@@ -634,6 +688,10 @@ export class AppComponent {
       id: 'without-realtime-and-static', title: WITHOUT_REALTIME_AND_STATIC_LABEL,
       emphasized: true, rows: [] as AgencyActivityRow[], total: 0
     };
+    const notListedInGoRealtime = {
+      id: 'not-listed-in-go-realtime', title: NOT_LISTED_IN_GO_REALTIME_LABEL,
+      emphasized: true, rows: [] as AgencyActivityRow[], total: 0
+    };
     const missingFromStaticFeed = {
       id: 'missing-from-static-feed', title: 'Agencies absent from the loaded GTFS-static feed',
       emphasized: false, rows: [] as AgencyActivityRow[], total: 0
@@ -642,7 +700,9 @@ export class AppComponent {
     const visibleAgencyIds = new Set(this.visibleAgencyActivityRows().map(row => row.agencyId));
     for (const row of this.agencyActivity()?.rows ?? []) {
       let section = activity;
-      if (row.missingFromStaticFeed) {
+      if (row.unlistedRealtimeMessages !== undefined) {
+        section = notListedInGoRealtime;
+      } else if (row.missingFromStaticFeed) {
         if (row.realtime === 0 && goRealtimeAgencies.has(row.agencyId)) {
           section = withoutRealtimeAndStatic;
         } else {
@@ -659,7 +719,7 @@ export class AppComponent {
     if (activity.rows.some(row => row.realtime === undefined || row.realtime <= 0)) {
       activity.title = '';
     }
-    const sections = [activity, staticWithoutRealtime, withoutRealtimeAndStatic, missingFromStaticFeed];
+    const sections = [activity, staticWithoutRealtime, withoutRealtimeAndStatic, notListedInGoRealtime, missingFromStaticFeed];
     return sections.filter(section => section.rows.length > 0);
   });
   protected readonly lastRealtimeOccurrenceByAgency = computed(() => {
@@ -1186,6 +1246,7 @@ export class AppComponent {
     this.agenciesById.set(undefined);
     this.organisationsByAgencyId.set(new Map());
     this.goRealtimeAgencies.set([]);
+    this.goRealtimeIdentifiers.set(undefined);
     this.selectedAgencyOptionKey.set(undefined);
     this.shapesGraphMappings.set(undefined);
     this.scheduledTripsByAgency.set(new Map());
@@ -1214,6 +1275,7 @@ export class AppComponent {
           this.agenciesById.set(event.agenciesById);
           this.organisationsByAgencyId.set(event.organisationsByAgencyId);
           this.goRealtimeAgencies.set(event.goRealtimeAgencies);
+          this.goRealtimeIdentifiers.set(event.goRealtimeIdentifiers);
         }
         if (event.type === 'metadata') {
           this.metadata.set(event.metadata);
@@ -1310,6 +1372,9 @@ export class AppComponent {
   protected scrollToGoRealtimeSection(metric: GoRealtimeSummaryMetric['id']): void {
     const goRealtimeAgencies = this.goRealtimeByAgencyId();
     const matches = (row: AgencyActivityRow): boolean => {
+      if (metric === 'notListedInGoRealtime') {
+        return row.unlistedRealtimeMessages !== undefined;
+      }
       if (!goRealtimeAgencies.has(row.agencyId)) {
         return false;
       }
@@ -1326,7 +1391,7 @@ export class AppComponent {
     };
 
     const preferStaticSection = metric === 'withoutRealtime'
-      && this.agencyActivity()?.rows.some(row => row.staticAgencyWithoutRealtime);
+      && this.agencyActivity()?.rows.some(row => row.staticAgencyWithoutRealtime && row.unlistedRealtimeMessages === undefined);
     const findSection = () => {
       const sections = this.agencyActivitySections();
       if (preferStaticSection) {

@@ -199,6 +199,12 @@
             {{ row.name + ' ' }}
           }
           {{ row.linkLabel }}
+          @if (row.unlistedRealtimeMessages !== undefined) {
+            <small class="d-block fw-normal text-secondary">
+              {{ row.unlistedRealtimeMessages | number }} GTFS-RT {{ row.unlistedRealtimeMessages === 1 ? 'message' : 'messages' }} in this snapshot
+              @if (row.sboid) { · {{ row.sboid }} }
+            </small>
+          }
           @if (row.missingFromStaticFeed || (row.agencyId !== '_no_agency' && row.scheduled === 0)) {
             @if (lastRealtimeOccurrenceByAgency().get(row.agencyId); as occurrence) {
               <small class="d-block fw-normal text-secondary">
