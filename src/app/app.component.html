@@ -386,6 +386,7 @@
               @let activityRowCount = activity ? activity.rows.length : 0;
               @let hasActivityRows = activityRowCount > 0;
               @let visibleRows = visibleAgencyActivityRows();
+              @let hasAgencyActivityFilter = agencyActivitySearch().trim() !== '' || showGoRealtimeWithoutMessages();
               @let showPercentage = showAgencyActivityPercentage();
               <div class="d-flex align-items-end flex-wrap flex-shrink-0 gap-3 mb-2">
                 <div class="agency-activity-filter d-flex flex-column gap-1">
@@ -449,6 +450,13 @@
                         @if (section.title) {
                           <h2 class="position-sticky top-0 z-1 border-top bg-body-tertiary px-2 py-2 small fw-semibold text-secondary mb-0">
                             {{ section.title }}
+                            <span class="ms-1 fw-normal text-nowrap">
+                              @if (hasAgencyActivityFilter) {
+                                ({{ section.rows.length | number }} / {{ section.total | number }})
+                              } @else {
+                                ({{ section.total | number }})
+                              }
+                            </span>
                           </h2>
                         }
                         <ul class="list-unstyled mb-0" role="list">

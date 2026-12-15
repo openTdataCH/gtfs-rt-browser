@@ -621,32 +621,32 @@ export class AppComponent {
     return rows;
   });
   protected readonly agencyActivitySections = computed(() => {
-    const activity: AgencyActivityRow[] = [];
-    const staticWithoutRealtime: AgencyActivityRow[] = [];
-    const missingFromStaticFeed: AgencyActivityRow[] = [];
-    for (const row of this.visibleAgencyActivityRows()) {
+    const activity = { id: 'activity', title: 'Agencies with GTFS-RT messages', rows: [] as AgencyActivityRow[], total: 0 };
+    const staticWithoutRealtime = {
+      id: 'static-without-realtime', title: 'Agencies in GTFS-static feed without GTFS-RT messages',
+      rows: [] as AgencyActivityRow[], total: 0
+    };
+    const missingFromStaticFeed = {
+      id: 'missing-from-static-feed', title: 'Agencies absent from the loaded GTFS-static feed',
+      rows: [] as AgencyActivityRow[], total: 0
+    };
+    const visibleAgencyIds = new Set(this.visibleAgencyActivityRows().map(row => row.agencyId));
+    for (const row of this.agencyActivity()?.rows ?? []) {
+      let section = activity;
       if (row.missingFromStaticFeed) {
-        missingFromStaticFeed.push(row);
+        section = missingFromStaticFeed;
       } else if (row.staticAgencyWithoutRealtime) {
-        staticWithoutRealtime.push(row);
-      } else {
-        activity.push(row);
+        section = staticWithoutRealtime;
+      }
+      section.total++;
+      if (visibleAgencyIds.has(row.agencyId)) {
+        section.rows.push(row);
       }
     }
-    const hasRealtime = activity.every(row => row.realtime !== undefined && row.realtime > 0);
-    const sections = [
-      { id: 'activity', title: hasRealtime ? 'Agencies with GTFS-RT messages' : '', rows: activity },
-      {
-        id: 'static-without-realtime',
-        title: 'Agencies in GTFS-static feed without GTFS-RT messages',
-        rows: staticWithoutRealtime
-      },
-      {
-        id: 'missing-from-static-feed',
-        title: 'Agencies absent from the loaded GTFS-static feed',
-        rows: missingFromStaticFeed
-      }
-    ];
+    if (activity.rows.some(row => row.realtime === undefined || row.realtime <= 0)) {
+      activity.title = '';
+    }
+    const sections = [activity, staticWithoutRealtime, missingFromStaticFeed];
     return sections.filter(section => section.rows.length > 0);
   });
   protected readonly lastRealtimeOccurrenceByAgency = computed(() => {
