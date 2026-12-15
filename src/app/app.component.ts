@@ -66,6 +66,7 @@ interface AgencyActivityRow {
   readonly agencyId: string;
   readonly name: string | undefined;
   readonly linkLabel: string;
+  readonly missingFromStaticFeed: boolean;
   readonly realtime: number | undefined;
   readonly scheduled: number | undefined;
   readonly coverage: number | undefined;
@@ -260,7 +261,7 @@ export class AppComponent {
   protected readonly staticOnlyTripsByAgency = signal<ReadonlyMap<string, readonly GtfsDayTripTimelineRow[]>>(new Map());
   protected readonly staticOnlyRoutesByRowid = signal<ReadonlyMap<number, RouteJSON>>(new Map());
   protected readonly stopsById = signal<ReadonlyMap<string, StopJSON>>(new Map());
-  private readonly agenciesById = signal<ReadonlyMap<string, AgencyJSON>>(new Map());
+  private readonly agenciesById = signal<ReadonlyMap<string, AgencyJSON> | undefined>(undefined);
   private readonly organisationsByAgencyId = signal<ReadonlyMap<string, BusinessOrganisationDto>>(new Map());
   private readonly goRealtimeAgencies = signal<readonly GoRealtimeAgencyDto[]>([]);
   private readonly goRealtimeByAgencyId = computed(() => {
@@ -338,7 +339,7 @@ export class AppComponent {
           startDate: feedDay.replaceAll('-', ''), scheduleRelationship: 'SCHEDULED' },
         stopTimeUpdates: [],
         agencyId,
-        agency: this.agenciesById().get(agencyId) ?? example?.dto.agency,
+        agency: this.agenciesById()?.get(agencyId) ?? example?.dto.agency,
         businessOrganisation: this.organisationsByAgencyId().get(agencyId) ?? example?.dto.businessOrganisation,
         route,
         goRealtimeStatus: example?.dto.goRealtimeStatus ?? 'unknown',
@@ -476,10 +477,11 @@ export class AppComponent {
 
       let name: string | undefined;
       let linkLabel = 'Unknown agency';
+      const missingFromStaticFeed = agencyId !== '_no_agency' && agencies !== undefined && !agencies.has(agencyId);
       if (agencyId !== '_no_agency') {
         let agencyName = organisations.get(agencyId)?.descriptionDe;
         if (!agencyName) {
-          agencyName = agencies.get(agencyId)?.agency_name;
+          agencyName = agencies?.get(agencyId)?.agency_name;
         }
         if (!agencyName) {
           agencyName = listedAgency?.entry.descriptionEn;
@@ -494,7 +496,7 @@ export class AppComponent {
         }
       }
       const coverage = activityCoverageRatio(realtime, scheduled);
-      const row = { agencyId, name, linkLabel, realtime, scheduled, coverage };
+      const row = { agencyId, name, linkLabel, missingFromStaticFeed, realtime, scheduled, coverage };
       if (agencyId === '_no_agency') {
         unknownAgency = row;
       } else {
@@ -507,6 +509,9 @@ export class AppComponent {
 
     const showPercentage = this.showAgencyActivityPercentage();
     rows.sort((left, right) => {
+      if (left.missingFromStaticFeed !== right.missingFromStaticFeed) {
+        return left.missingFromStaticFeed ? 1 : -1;
+      }
       if (showPercentage) {
         const byCoverage = (right.coverage ?? -1) - (left.coverage ?? -1);
         if (byCoverage !== 0) {
@@ -526,11 +531,11 @@ export class AppComponent {
       return left.agencyId.localeCompare(right.agencyId);
     });
     if (unknownAgency !== undefined) {
-      const firstWithoutScheduledTrips = rows.findIndex(row => row.scheduled === 0);
-      if (firstWithoutScheduledTrips === -1) {
+      const firstMissingFromStaticFeed = rows.findIndex(row => row.missingFromStaticFeed);
+      if (firstMissingFromStaticFeed === -1) {
         rows.push(unknownAgency);
       } else {
-        rows.splice(firstWithoutScheduledTrips, 0, unknownAgency);
+        rows.splice(firstMissingFromStaticFeed, 0, unknownAgency);
       }
     }
     let allAgencies: AgencyActivityRow | undefined;
@@ -544,7 +549,7 @@ export class AppComponent {
         scheduled = totalScheduled;
       }
       const coverage = activityCoverageRatio(realtime, scheduled);
-      allAgencies = { agencyId: '', name: undefined, linkLabel: 'All agencies', realtime, scheduled, coverage };
+      allAgencies = { agencyId: '', name: undefined, linkLabel: 'All agencies', missingFromStaticFeed: false, realtime, scheduled, coverage };
       allAgenciesMaximum = Math.max(1, realtime ?? 0, scheduled ?? 0);
     }
     return { rows, agencyMaximum, allAgencies, allAgenciesMaximum, hasCounts };
@@ -576,9 +581,9 @@ export class AppComponent {
     });
     return rows;
   });
-  protected readonly noScheduledTripsStartIndex = computed(() => {
+  protected readonly missingFromStaticFeedStartIndex = computed(() => {
     const rows = this.visibleAgencyActivityRows();
-    const index = rows.findIndex(row => row.agencyId !== '_no_agency' && row.scheduled === 0);
+    const index = rows.findIndex(row => row.missingFromStaticFeed);
     return index;
   });
   protected readonly lastRealtimeOccurrenceByAgency = computed(() => {
@@ -637,7 +642,7 @@ export class AppComponent {
     const agencyName = agencyId
       ? this.timelineItems().find((item) => item.agencyId === agencyId)?.agencyName
         ?? this.organisationsByAgencyId().get(agencyId)?.abbreviationDe
-        ?? this.agenciesById().get(agencyId)?.agency_name ?? agencyId
+        ?? this.agenciesById()?.get(agencyId)?.agency_name ?? agencyId
       : 'All agencies';
     return this.activeTripsOnly() ? `${agencyName} · active` : agencyName;
   });
@@ -1102,7 +1107,7 @@ export class AppComponent {
     this.staticOnlyTripsByAgency.set(new Map());
     this.staticOnlyRoutesByRowid.set(new Map());
     this.stopsById.set(new Map()); this.stopsLookupError.set(undefined);
-    this.agenciesById.set(new Map());
+    this.agenciesById.set(undefined);
     this.organisationsByAgencyId.set(new Map());
     this.goRealtimeAgencies.set([]);
     this.selectedAgencyOptionKey.set(undefined);
@@ -1524,7 +1529,7 @@ export class AppComponent {
     const items = this.items();
     const bySboid = items.find((item) => item.dto.businessOrganisation?.sboid === requested);
     const match = bySboid ?? items.find((item) => item.agencyId === requested);
-    let agencyId = match?.agencyId ?? this.agenciesById().get(requested)?.agency_id;
+    let agencyId = match?.agencyId ?? this.agenciesById()?.get(requested)?.agency_id;
     if (agencyId === undefined) {
       const listed = this.goRealtimeAgencies().find(agency => agency.entry.sboid === requested || agency.agencyId === requested);
       agencyId = listed?.agencyId;
