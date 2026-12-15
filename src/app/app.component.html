@@ -199,6 +199,13 @@
             {{ row.name + ' ' }}
           }
           {{ row.linkLabel }}
+          @if (row.scheduled === 0 && row.agencyId !== '_no_agency') {
+            @if (lastRealtimeOccurrenceByAgency().get(row.agencyId); as occurrence) {
+              <small class="d-block fw-normal text-secondary">
+                Last GTFS-RT seen {{ occurrence.day }} ({{ occurrence.daysAgo | number }} {{ occurrence.daysAgo === 1 ? 'day' : 'days' }} ago)
+              </small>
+            }
+          }
         </span>
         <div class="agency-activity-measure">
           <div class="agency-activity-track" aria-hidden="true">
@@ -421,7 +428,7 @@
                   <ul #agencyActivityList id="activity-agency-list" class="agency-activity-list list-unstyled mb-0" role="list">
                     @for (row of visibleRows; track row.agencyId) {
                       @if ($index === noScheduledTripsStartIndex()) {
-                        <li class="border-top bg-body-tertiary px-2 py-2" role="presentation">
+                        <li class="position-sticky top-0 z-1 border-top bg-body-tertiary px-2 py-2" role="presentation">
                           <h2 class="small fw-semibold text-secondary mb-0">Agencies without active GTFS-static trips</h2>
                         </li>
                       }

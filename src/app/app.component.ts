@@ -581,6 +581,48 @@ export class AppComponent {
     const index = rows.findIndex(row => row.agencyId !== '_no_agency' && row.scheduled === 0);
     return index;
   });
+  protected readonly lastRealtimeOccurrenceByAgency = computed(() => {
+    const occurrences = new Map<string, { day: string; daysAgo: number }>();
+    const measurement = this.selectedAgencyMeasurement();
+    const snapshot = measurement ?? this.roundedFeedTime();
+    if (snapshot === undefined) {
+      return occurrences;
+    }
+
+    const snapshotTime = snapshot.time.replace(':', '');
+    const snapshotDay = Date.parse(`${snapshot.day}T00:00:00Z`);
+    for (const [month, report] of this.monthlyActivityReports()) {
+      for (const [dayOfMonth, snapshots] of Object.entries(report.gtfs_rt_by_agency ?? {})) {
+        const day = `${month}-${dayOfMonth}`;
+        if (day > snapshot.day) {
+          continue;
+        }
+        const dayTimestamp = Date.parse(`${day}T00:00:00Z`);
+        const daysAgo = (snapshotDay - dayTimestamp) / 86_400_000;
+        for (const [time, counts] of Object.entries(snapshots)) {
+          if (day === snapshot.day && time > snapshotTime) {
+            continue;
+          }
+          for (const [agencyId, count] of Object.entries(counts)) {
+            if (count <= 0) {
+              continue;
+            }
+            const previous = occurrences.get(agencyId);
+            if (previous === undefined || previous.day < day) {
+              occurrences.set(agencyId, { day, daysAgo });
+            }
+          }
+        }
+      }
+    }
+
+    if (measurement === undefined) {
+      for (const item of this.items()) {
+        occurrences.set(item.agencyId, { day: snapshot.day, daysAgo: 0 });
+      }
+    }
+    return occurrences;
+  });
   protected readonly staticTripFiltered = computed(() => {
     const total = this.staticTripTotal();
     if (total === undefined) return undefined;
