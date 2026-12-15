@@ -201,7 +201,7 @@ export class AppComponent {
   });
   protected readonly comparisonHour = computed(() => {
     const hour = Number(this.comparisonTime().slice(0, 2));
-    if (this.timeOverride() !== undefined) {
+    if (this.activeView() === 'operators' || this.timeOverride() !== undefined) {
       return hour;
     }
     const previousHour = (hour + 23) % 24;
