@@ -30,7 +30,7 @@ type TripView = 'operators' | 'timeline' | 'map' | 'errors';
 
 const TRIP_VIEW_PATHS: Record<TripView, string> = {
   operators: '/agency',
-  timeline: '/',
+  timeline: '/timeline',
   map: '/map',
   errors: '/'
 };
@@ -1146,6 +1146,9 @@ export class AppComponent {
     if (path === TRIP_VIEW_PATHS.operators) {
       return 'operators';
     }
+    if (path === TRIP_VIEW_PATHS.timeline) {
+      return 'timeline';
+    }
     if (path === TRIP_VIEW_PATHS.map) {
       return 'map';
     }
@@ -1154,7 +1157,7 @@ export class AppComponent {
         return 'errors';
       }
     }
-    return 'timeline';
+    return 'operators';
   }
   private restoreView(): void {
     this.setView(this.viewFromLocation(true));
