@@ -58,6 +58,10 @@
 .agency-activity-swatch { width: .65rem; height: .65rem; border-radius: .12rem; }
 .agency-activity-realtime { background: #2468a4; }
 .agency-activity-scheduled { background: #8395ab; }
+.agency-activity-heading { color: var(--bs-secondary); font-weight: 600; }
+.agency-activity-heading-emphasized {
+  border-inline-start: .2rem solid #8395ab; color: var(--bs-body-color); font-weight: 700;
+}
 .agency-activity-row {
   display: grid; grid-template-columns: minmax(10rem, 18rem) minmax(0, 1fr); align-items: center;
   gap: .25rem 1rem; padding-block: .4rem; border-top: 1px solid #e9ecef; font-size: .8125rem;

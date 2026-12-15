@@ -623,18 +623,20 @@ export class AppComponent {
     return rows;
   });
   protected readonly agencyActivitySections = computed(() => {
-    const activity = { id: 'activity', title: 'Agencies with GTFS-RT messages', rows: [] as AgencyActivityRow[], total: 0 };
+    const activity = {
+      id: 'activity', title: 'Agencies with GTFS-RT messages', emphasized: true, rows: [] as AgencyActivityRow[], total: 0
+    };
     const staticWithoutRealtime = {
       id: STATIC_WITHOUT_REALTIME_SECTION_ID, title: 'Agencies in GTFS-static feed without GTFS-RT messages',
-      rows: [] as AgencyActivityRow[], total: 0
+      emphasized: true, rows: [] as AgencyActivityRow[], total: 0
     };
     const withoutRealtimeAndStatic = {
       id: 'without-realtime-and-static', title: WITHOUT_REALTIME_AND_STATIC_LABEL,
-      rows: [] as AgencyActivityRow[], total: 0
+      emphasized: true, rows: [] as AgencyActivityRow[], total: 0
     };
     const missingFromStaticFeed = {
       id: 'missing-from-static-feed', title: 'Agencies absent from the loaded GTFS-static feed',
-      rows: [] as AgencyActivityRow[], total: 0
+      emphasized: false, rows: [] as AgencyActivityRow[], total: 0
     };
     const goRealtimeAgencies = this.goRealtimeByAgencyId();
     const visibleAgencyIds = new Set(this.visibleAgencyActivityRows().map(row => row.agencyId));

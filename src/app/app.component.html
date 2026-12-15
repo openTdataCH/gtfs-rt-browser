@@ -448,7 +448,8 @@
                     @for (section of agencyActivitySections(); track section.id) {
                       <div [id]="'agency-activity-section-' + section.id" tabindex="-1">
                         @if (section.title) {
-                          <h2 class="position-sticky top-0 z-1 border-top bg-body-tertiary px-2 py-2 small fw-semibold text-secondary mb-0">
+                          <h2 class="agency-activity-heading position-sticky top-0 z-1 border-top bg-body-tertiary px-2 py-2 small mb-0"
+                            [class.agency-activity-heading-emphasized]="section.emphasized">
                             {{ section.title }}
                             <span class="ms-1 fw-normal text-nowrap">
                               @if (hasAgencyActivityFilter) {
