@@ -66,7 +66,7 @@ interface AgencyActivityRow {
   readonly agencyId: string;
   readonly name: string | undefined;
   readonly linkLabel: string;
-  readonly staticAgencyWithoutActivity: boolean;
+  readonly staticAgencyWithoutRealtime: boolean;
   readonly missingFromStaticFeed: boolean;
   readonly realtime: number | undefined;
   readonly scheduled: number | undefined;
@@ -480,7 +480,7 @@ export class AppComponent {
       let linkLabel = 'Unknown agency';
       const staticAgency = agencies?.get(agencyId);
       const missingFromStaticFeed = agencyId !== '_no_agency' && agencies !== undefined && staticAgency === undefined;
-      const staticAgencyWithoutActivity = staticAgency !== undefined && realtime === 0 && scheduled === 0;
+      const staticAgencyWithoutRealtime = staticAgency !== undefined && realtime === 0;
       if (agencyId !== '_no_agency') {
         let agencyName = organisations.get(agencyId)?.descriptionDe;
         if (!agencyName) {
@@ -499,7 +499,7 @@ export class AppComponent {
         }
       }
       const coverage = activityCoverageRatio(realtime, scheduled);
-      const row = { agencyId, name, linkLabel, staticAgencyWithoutActivity, missingFromStaticFeed, realtime, scheduled, coverage };
+      const row = { agencyId, name, linkLabel, staticAgencyWithoutRealtime, missingFromStaticFeed, realtime, scheduled, coverage };
       if (agencyId === '_no_agency') {
         unknownAgency = row;
       } else {
@@ -515,8 +515,8 @@ export class AppComponent {
       if (left.missingFromStaticFeed !== right.missingFromStaticFeed) {
         return left.missingFromStaticFeed ? 1 : -1;
       }
-      if (left.staticAgencyWithoutActivity !== right.staticAgencyWithoutActivity) {
-        return left.staticAgencyWithoutActivity ? 1 : -1;
+      if (left.staticAgencyWithoutRealtime !== right.staticAgencyWithoutRealtime) {
+        return left.staticAgencyWithoutRealtime ? 1 : -1;
       }
       if (showPercentage) {
         const byCoverage = (right.coverage ?? -1) - (left.coverage ?? -1);
@@ -537,7 +537,7 @@ export class AppComponent {
       return left.agencyId.localeCompare(right.agencyId);
     });
     if (unknownAgency !== undefined) {
-      const firstSectionDivider = rows.findIndex(row => row.staticAgencyWithoutActivity || row.missingFromStaticFeed);
+      const firstSectionDivider = rows.findIndex(row => row.staticAgencyWithoutRealtime || row.missingFromStaticFeed);
       if (firstSectionDivider === -1) {
         rows.push(unknownAgency);
       } else {
@@ -556,7 +556,7 @@ export class AppComponent {
       }
       const coverage = activityCoverageRatio(realtime, scheduled);
       allAgencies = {
-        agencyId: '', name: undefined, linkLabel: 'All agencies', staticAgencyWithoutActivity: false,
+        agencyId: '', name: undefined, linkLabel: 'All agencies', staticAgencyWithoutRealtime: false,
         missingFromStaticFeed: false, realtime, scheduled, coverage
       };
       allAgenciesMaximum = Math.max(1, realtime ?? 0, scheduled ?? 0);
@@ -592,23 +592,24 @@ export class AppComponent {
   });
   protected readonly agencyActivitySections = computed(() => {
     const activity: AgencyActivityRow[] = [];
-    const staticWithoutActivity: AgencyActivityRow[] = [];
+    const staticWithoutRealtime: AgencyActivityRow[] = [];
     const missingFromStaticFeed: AgencyActivityRow[] = [];
     for (const row of this.visibleAgencyActivityRows()) {
       if (row.missingFromStaticFeed) {
         missingFromStaticFeed.push(row);
-      } else if (row.staticAgencyWithoutActivity) {
-        staticWithoutActivity.push(row);
+      } else if (row.staticAgencyWithoutRealtime) {
+        staticWithoutRealtime.push(row);
       } else {
         activity.push(row);
       }
     }
+    const hasRealtime = activity.every(row => row.realtime !== undefined && row.realtime > 0);
     const sections = [
-      { id: 'activity', title: '', rows: activity },
+      { id: 'activity', title: hasRealtime ? 'Agencies with GTFS-RT messages' : '', rows: activity },
       {
-        id: 'static-without-activity',
+        id: 'static-without-realtime',
         title: 'Agencies in GTFS-static feed without GTFS-RT messages',
-        rows: staticWithoutActivity
+        rows: staticWithoutRealtime
       },
       {
         id: 'missing-from-static-feed',
