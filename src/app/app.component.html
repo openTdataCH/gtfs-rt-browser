@@ -357,9 +357,16 @@
             @let activity = agencyActivity();
             <div class="operators-selection d-flex align-items-center flex-wrap gap-2 border-bottom" role="group" aria-label="Operator snapshot controls">
               <div class="timeline-now-control">
-                <div class="timeline-count timeline-count-static">
-                  <span class="timeline-section-heading">{{ !measurement && isLatestFeed ? 'Latest' : 'Snapshot' }}</span>
-                  <strong>{{ snapshot?.day }} {{ snapshot?.time }}</strong>
+                <div class="timeline-now-row">
+                  <div class="timeline-count timeline-count-static">
+                    <span class="timeline-section-heading">{{ !measurement && isLatestFeed ? 'Latest' : 'Snapshot' }}</span>
+                    <strong>{{ snapshot?.day }} {{ snapshot?.time }}</strong>
+                  </div>
+                  @if (measurement) {
+                    <button type="button" class="btn btn-outline-secondary btn-sm timeline-now-reset"
+                      title="Reset snapshot selection" aria-label="Reset snapshot selection"
+                      (click)="selectedAgencyMeasurement.set(undefined)">↻</button>
+                  }
                 </div>
                 <div class="btn-group" role="group" aria-label="Browse activity measurements">
                   <button type="button" class="btn btn-outline-secondary btn-sm timeline-now-step" title="Previous measurement"
@@ -383,9 +390,6 @@
                     </button>
                   }
                 </div>
-              }
-              @if (measurement) {
-                <button type="button" class="btn btn-outline-secondary btn-sm" (click)="selectedAgencyMeasurement.set(undefined)">Reset selection</button>
               }
             </div>
             <div class="operators-chart-pane">
