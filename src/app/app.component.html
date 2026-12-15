@@ -373,9 +373,12 @@
               @if (activity?.goRealtimeSummary; as summary) {
                 <div class="d-flex flex-wrap gap-2" role="group" aria-label="GO-realtime agency summary">
                   @for (metric of summary; track metric.id) {
+                    @let tone = metric.count ? metric.tone : undefined;
                     <button type="button" class="btn btn-light border text-start px-2 py-1" [disabled]="!metric.count"
+                      [class.go-realtime-summary-warning]="tone === 'warning'"
+                      [class.go-realtime-summary-danger]="tone === 'danger'"
                       (click)="scrollToGoRealtimeSection(metric.id)">
-                      <span class="d-block small text-secondary">{{ metric.label }}</span>
+                      <span class="d-block small" [class.text-secondary]="!tone">{{ metric.label }}</span>
                       <strong>{{ (metric.count | number) ?? '—' }}</strong>
                     </button>
                   }

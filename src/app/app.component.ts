@@ -82,6 +82,7 @@ interface GoRealtimeSummaryMetric {
   readonly id: 'total' | 'withoutRealtime' | 'withoutRealtimeAndStatic' | 'notListedInGoRealtime';
   readonly label: string;
   readonly count: number | undefined;
+  readonly tone?: 'warning' | 'danger';
 }
 
 interface AgencyOption {
@@ -636,14 +637,15 @@ export class AppComponent {
         { id: 'total', label: 'GO-realtime agencies', count: goRealtimeAgencies.size },
         {
           id: 'withoutRealtime', label: 'Agencies without active GTFS-RT messages',
-          count: hasRealtimeCounts ? goRealtimeWithoutMessages : undefined
+          count: hasRealtimeCounts ? goRealtimeWithoutMessages : undefined, tone: 'warning'
         },
         {
           id: 'withoutRealtimeAndStatic', label: WITHOUT_REALTIME_AND_STATIC_LABEL,
-          count: hasBothSources ? goRealtimeWithoutEitherFeed : undefined
+          count: hasBothSources ? goRealtimeWithoutEitherFeed : undefined, tone: 'warning'
         },
         {
-          id: 'notListedInGoRealtime', label: NOT_LISTED_IN_GO_REALTIME_LABEL, count: unlistedRealtimeAgencies?.size
+          id: 'notListedInGoRealtime', label: NOT_LISTED_IN_GO_REALTIME_LABEL,
+          count: unlistedRealtimeAgencies?.size, tone: 'danger'
         }
       ];
     }
