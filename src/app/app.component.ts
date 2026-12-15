@@ -133,7 +133,7 @@ export class AppComponent {
   private readonly agencyTrigger = viewChild<ElementRef<HTMLButtonElement>>('agencyTrigger');
   private readonly agencyPicker = viewChild<ElementRef<HTMLDivElement>>('agencyPicker');
   private readonly agencyResults = viewChild<ElementRef<HTMLUListElement>>('agencyResults');
-  private readonly agencyActivityList = viewChild<ElementRef<HTMLUListElement>>('agencyActivityList');
+  private readonly agencyActivityList = viewChild<ElementRef<HTMLDivElement>>('agencyActivityList');
   protected readonly operatorsComparison = viewChild(GtfsRtComparisonComponent);
   private readonly initialQuery = new URLSearchParams(window.location.search);
   private readonly query = signal(window.location.search);
@@ -590,11 +590,33 @@ export class AppComponent {
     });
     return rows;
   });
-  protected readonly agencyActivitySectionStarts = computed(() => {
-    const rows = this.visibleAgencyActivityRows();
-    const staticWithoutActivity = rows.findIndex(row => row.staticAgencyWithoutActivity);
-    const missingFromStaticFeed = rows.findIndex(row => row.missingFromStaticFeed);
-    return { staticWithoutActivity, missingFromStaticFeed };
+  protected readonly agencyActivitySections = computed(() => {
+    const activity: AgencyActivityRow[] = [];
+    const staticWithoutActivity: AgencyActivityRow[] = [];
+    const missingFromStaticFeed: AgencyActivityRow[] = [];
+    for (const row of this.visibleAgencyActivityRows()) {
+      if (row.missingFromStaticFeed) {
+        missingFromStaticFeed.push(row);
+      } else if (row.staticAgencyWithoutActivity) {
+        staticWithoutActivity.push(row);
+      } else {
+        activity.push(row);
+      }
+    }
+    const sections = [
+      { id: 'activity', title: '', rows: activity },
+      {
+        id: 'static-without-activity',
+        title: 'Agencies in GTFS-static feed without GTFS-RT messages',
+        rows: staticWithoutActivity
+      },
+      {
+        id: 'missing-from-static-feed',
+        title: 'Agencies absent from the loaded GTFS-static feed',
+        rows: missingFromStaticFeed
+      }
+    ];
+    return sections.filter(section => section.rows.length > 0);
   });
   protected readonly lastRealtimeOccurrenceByAgency = computed(() => {
     const occurrences = new Map<string, { day: string; daysAgo: number }>();

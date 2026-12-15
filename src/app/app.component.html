@@ -375,7 +375,6 @@
               @let activityRowCount = activity ? activity.rows.length : 0;
               @let hasActivityRows = activityRowCount > 0;
               @let visibleRows = visibleAgencyActivityRows();
-              @let sectionStarts = agencyActivitySectionStarts();
               @let showPercentage = showAgencyActivityPercentage();
               <div class="d-flex align-items-end flex-wrap flex-shrink-0 gap-3 mb-2">
                 <div class="agency-activity-filter d-flex flex-column gap-1">
@@ -433,23 +432,25 @@
                       </label>
                     </div>
                   </div>
-                  <ul #agencyActivityList id="activity-agency-list" class="agency-activity-list list-unstyled mb-0" role="list">
-                    @for (row of visibleRows; track row.agencyId) {
-                      @if ($index === sectionStarts.staticWithoutActivity) {
-                        <li class="border-top bg-body-tertiary px-2 py-2" role="presentation">
-                          <h2 class="small fw-semibold text-secondary mb-0">Agencies in GTFS-static feed without GTFS-RT messages</h2>
-                        </li>
-                      } @else if ($index === sectionStarts.missingFromStaticFeed) {
-                        <li class="position-sticky top-0 z-1 border-top bg-body-tertiary px-2 py-2" role="presentation">
-                          <h2 class="small fw-semibold text-secondary mb-0">Agencies absent from the loaded GTFS-static feed</h2>
-                        </li>
-                      }
-                      <li class="position-relative">
-                        <ng-container [ngTemplateOutlet]="agencyActivityRow"
-                          [ngTemplateOutletContext]="{ $implicit: row, countMaximum: activity.agencyMaximum, index: $index }" />
-                      </li>
+                  <div #agencyActivityList id="activity-agency-list" class="agency-activity-list">
+                    @for (section of agencyActivitySections(); track section.id) {
+                      <div>
+                        @if (section.title) {
+                          <h2 class="position-sticky top-0 z-1 border-top bg-body-tertiary px-2 py-2 small fw-semibold text-secondary mb-0">
+                            {{ section.title }}
+                          </h2>
+                        }
+                        <ul class="list-unstyled mb-0" role="list">
+                          @for (row of section.rows; track row.agencyId) {
+                            <li class="position-relative">
+                              <ng-container [ngTemplateOutlet]="agencyActivityRow"
+                                [ngTemplateOutletContext]="{ $implicit: row, countMaximum: activity.agencyMaximum, index: section.id + '-' + $index }" />
+                            </li>
+                          }
+                        </ul>
+                      </div>
                     }
-                  </ul>
+                  </div>
                   @if (visibleRows.length === 0) {
                     <p class="small text-secondary my-2">No matching agencies.</p>
                   }
