@@ -26,10 +26,10 @@ const TIMELINE_START_MINUTES = 3 * 60;
 const TIMELINE_END_MINUTES = 27 * 60;
 const NOW_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-type TripView = 'activity' | 'timeline' | 'map' | 'errors';
+type TripView = 'operators' | 'timeline' | 'map' | 'errors';
 
 const TRIP_VIEW_PATHS: Record<TripView, string> = {
-  activity: '/activity',
+  operators: '/activity',
   timeline: '/',
   map: '/map',
   errors: '/'
@@ -132,7 +132,7 @@ export class AppComponent {
   private readonly agencyPicker = viewChild<ElementRef<HTMLDivElement>>('agencyPicker');
   private readonly agencyResults = viewChild<ElementRef<HTMLUListElement>>('agencyResults');
   private readonly agencyActivityList = viewChild<ElementRef<HTMLUListElement>>('agencyActivityList');
-  protected readonly activityComparison = viewChild(GtfsRtComparisonComponent);
+  protected readonly operatorsComparison = viewChild(GtfsRtComparisonComponent);
   private readonly initialQuery = new URLSearchParams(window.location.search);
   private readonly query = signal(window.location.search);
   private readonly timeOverride = computed(() => {
@@ -268,7 +268,7 @@ export class AppComponent {
     return this.activeTripsPreference();
   });
   protected readonly homeHref = this.location.prepareExternalUrl('/');
-  protected readonly activityHref = computed(() => this.location.prepareExternalUrl(TRIP_VIEW_PATHS.activity + this.query()));
+  protected readonly operatorsHref = computed(() => this.location.prepareExternalUrl(TRIP_VIEW_PATHS.operators + this.query()));
   protected readonly timelineHref = computed(() => this.location.prepareExternalUrl(TRIP_VIEW_PATHS.timeline + this.query()));
   protected readonly mapHref = computed(() => this.location.prepareExternalUrl(TRIP_VIEW_PATHS.map + this.query()));
 
@@ -524,7 +524,7 @@ export class AppComponent {
     this.timelineStatus() === 'ready' && Boolean(this.agencyFilter()));
 
   private readonly agencyMessageCounts = computed(() => {
-    const applyTripFilters = this.activeView() !== 'activity';
+    const applyTripFilters = this.activeView() !== 'operators';
     const searchTerm = this.searchTerm();
     const routeType = this.routeTypeFilter();
     const relationship = this.relationshipFilter();
@@ -1065,7 +1065,7 @@ export class AppComponent {
     this.selectedId.set(item.id);
     if (this.activeView() === 'map') this.mapTripFocusRequest.update(value => value + 1);
   }
-  protected openView(event: MouseEvent, view: 'activity' | 'timeline' | 'map', item?: TripUpdate): void {
+  protected openView(event: MouseEvent, view: 'operators' | 'timeline' | 'map', item?: TripUpdate): void {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
       return;
     }
@@ -1075,7 +1075,7 @@ export class AppComponent {
     }
     this.selectView(view, Boolean(item));
   }
-  protected agencyActivityHref(agencyId: string): string {
+  protected operatorHref(agencyId: string): string {
     const params = new URLSearchParams(this.query());
     if (agencyId === '') {
       params.delete('agency');
@@ -1084,7 +1084,7 @@ export class AppComponent {
       params.set('agency', agencyId);
     }
     const query = params.toString();
-    let path = TRIP_VIEW_PATHS.activity;
+    let path = TRIP_VIEW_PATHS.operators;
     if (query !== '') {
       path = `${path}?${query}`;
     }
@@ -1099,7 +1099,7 @@ export class AppComponent {
     this.applyAgencyFilter('');
     rowLink.focus({ preventScroll: true });
   }
-  protected openAgencyActivity(event: MouseEvent, agencyId: string): void {
+  protected openOperator(event: MouseEvent, agencyId: string): void {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
       return;
     }
@@ -1143,8 +1143,8 @@ export class AppComponent {
   }
   private viewFromLocation(restoreHistory = false): TripView {
     const path = this.location.path().split('?')[0];
-    if (path === TRIP_VIEW_PATHS.activity) {
-      return 'activity';
+    if (path === TRIP_VIEW_PATHS.operators) {
+      return 'operators';
     }
     if (path === TRIP_VIEW_PATHS.map) {
       return 'map';

@@ -1,5 +1,5 @@
 @let isMap = activeView() === 'map';
-@let isActivity = activeView() === 'activity';
+@let isOperators = activeView() === 'operators';
 
 <div class="app-layout d-flex flex-column min-vh-100">
   <header class="app-header d-flex align-items-center gap-3 px-4 py-3">
@@ -8,12 +8,12 @@
     </h1>
     <a class="badge text-bg-light text-decoration-none" [href]="homeHref">TripUpdates</a>
     <div class="header-view-switch btn-group btn-group-sm" role="group" aria-label="Trip update views">
-      <a class="btn" [href]="activityHref()"
-        [class.btn-light]="isActivity"
-        [class.btn-outline-light]="!isActivity"
-        [attr.aria-current]="isActivity ? 'page' : null"
-        (click)="openView($event, 'activity')">
-        Activity
+      <a class="btn" [href]="operatorsHref()"
+        [class.btn-light]="isOperators"
+        [class.btn-outline-light]="!isOperators"
+        [attr.aria-current]="isOperators ? 'page' : null"
+        (click)="openView($event, 'operators')">
+        Operators
       </a>
       <a class="btn" [href]="timelineHref()"
         [class.btn-light]="activeView() === 'timeline'"
@@ -64,9 +64,9 @@
     }
 
     <ng-template #sharedTripFilters>
-      @let visibleSnapshotLabel = isActivity ? undefined : snapshotLabel;
+      @let visibleSnapshotLabel = isOperators ? undefined : snapshotLabel;
       <div class="timeline-shared-filters align-items-start border-bottom bg-white" role="group"
-        [attr.aria-label]="isActivity ? 'Time filters' : 'Time and agency filters'">
+        [attr.aria-label]="isOperators ? 'Time filters' : 'Time and agency filters'">
         @if (visibleSnapshotLabel) {
           <div class="timeline-now-control timeline-now-section">
             <div class="timeline-count timeline-count-static timeline-snapshot-label">
@@ -100,7 +100,7 @@
             </div>
           </div>
         </section>
-        @if (!isActivity) {
+        @if (!isOperators) {
           <div class="d-flex flex-column gap-1 mw-100">
             <label id="timeline-agency-label" class="timeline-section-heading" for="timeline-agency">Agencies</label>
             <div class="d-flex flex-wrap align-items-center gap-2">
@@ -191,9 +191,9 @@
       @let labelId = 'agency-activity-label-' + index;
       @let countsId = 'agency-activity-counts-' + index;
       <a #agencyActivityLink class="agency-activity-row text-reset text-decoration-none" [class.selected]="isSelected"
-        [href]="agencyActivityHref(row.agencyId)" [attr.aria-current]="isSelected ? 'true' : null"
+        [href]="operatorHref(row.agencyId)" [attr.aria-current]="isSelected ? 'true' : null"
         [attr.aria-labelledby]="labelId" [attr.aria-describedby]="countsId"
-        (click)="openAgencyActivity($event, row.agencyId)">
+        (click)="openOperator($event, row.agencyId)">
         <span class="agency-activity-name" [id]="labelId">
           @if (row.name) {
             {{ row.name + ' ' }}
@@ -230,10 +230,10 @@
 
     <ng-template #activityChart>
       <div class="activity-chart-frame text-secondary border-bottom bg-white px-3 py-2">
-        <app-gtfs-rt-comparison [class.activity-fill]="isActivity" [reports]="monthlyActivityReports()" [day]="metadata()!.feedDay"
+        <app-gtfs-rt-comparison [class.activity-fill]="isOperators" [reports]="monthlyActivityReports()" [day]="metadata()!.feedDay"
           [time]="nowTime()" [comparisonHour]="comparisonHour()" [agencyId]="agencyFilter()" [realtime]="activeRealtimeMessages()"
-          [scheduled]="activeStaticTrips()" [selectable]="isActivity"
-          [selectedMeasurement]="isActivity ? selectedAgencyMeasurement() : undefined"
+          [scheduled]="activeStaticTrips()" [selectable]="isOperators"
+          [selectedMeasurement]="isOperators ? selectedAgencyMeasurement() : undefined"
           (measurementSelected)="selectedAgencyMeasurement.set($event)" />
       </div>
     </ng-template>
@@ -328,14 +328,14 @@
             @if (parseState().status === 'loading') { <span class="spinner-border text-primary"></span><span class="text-secondary">Decoding GTFS-RT feed…</span> }
             @else { <span class="text-secondary">No TripUpdate messages are available.</span> }
           </section>
-        } @else if (isActivity) {
-          <section class="activity-pane flex-grow-1 bg-white" aria-label="Trip activity">
+        } @else if (isOperators) {
+          <section class="operators-pane flex-grow-1 bg-white" aria-label="Operator activity">
             @let measurement = selectedAgencyMeasurement();
             @let selectionDay = measurement ? measurement.day : metadata()?.feedDay;
             @let selectionTime = measurement ? measurement.time : nowTime();
-            @let comparison = activityComparison();
+            @let comparison = operatorsComparison();
             @let neighbors = comparison?.adjacentMeasurements();
-            <div class="activity-selection d-flex align-items-center flex-wrap gap-2 border-bottom" role="group" aria-label="Activity selection">
+            <div class="operators-selection d-flex align-items-center flex-wrap gap-2 border-bottom" role="group" aria-label="Activity selection">
               <div class="timeline-now-control">
                 <div class="timeline-count timeline-count-static">
                   <span class="timeline-section-heading">Selection</span>
@@ -354,7 +354,7 @@
                 <button type="button" class="btn btn-outline-secondary btn-sm" (click)="selectedAgencyMeasurement.set(undefined)">Reset selection</button>
               }
             </div>
-            <div class="activity-chart-pane">
+            <div class="operators-chart-pane">
               <ng-container [ngTemplateOutlet]="activityChart" />
             </div>
             <section class="agency-activity-pane border-bottom px-3 py-3" aria-label="Activity by agency">
