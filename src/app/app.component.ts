@@ -25,8 +25,8 @@ const TIMELINE_LEAD_MINUTES = 60;
 const TIMELINE_START_MINUTES = 3 * 60;
 const TIMELINE_END_MINUTES = 27 * 60;
 const NOW_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
-const WITHOUT_REALTIME_AND_STATIC_LABEL = 'Agencies with no active GTFS-RT and no GTFS-static entry';
-const NOT_LISTED_IN_GO_REALTIME_LABEL = 'GTFS-RT agencies not listed in GO-realtime';
+const WITHOUT_REALTIME_AND_STATIC_LABEL = 'Operators with no active GTFS-RT and no GTFS-static entry';
+const NOT_LISTED_IN_GO_REALTIME_LABEL = 'GTFS-RT operators not listed in GO-realtime';
 const STATIC_WITHOUT_REALTIME_SECTION_ID = 'static-without-realtime';
 
 type TripView = 'operators' | 'timeline' | 'map' | 'errors';
@@ -535,7 +535,7 @@ export class AppComponent {
       }
 
       let name: string | undefined;
-      let linkLabel = 'Unknown agency';
+      let linkLabel = 'Unknown operator';
       const staticAgency = agencies?.get(agencyId);
       const missingFromStaticFeed = agencyId !== '_no_agency' && agencies !== undefined && staticAgency === undefined;
       const staticAgencyWithoutRealtime = staticAgency !== undefined && realtime === 0;
@@ -624,7 +624,7 @@ export class AppComponent {
       }
       const coverage = activityCoverageRatio(realtime, scheduled);
       allAgencies = {
-        agencyId: '', name: undefined, linkLabel: 'All agencies', staticAgencyWithoutRealtime: false,
+        agencyId: '', name: undefined, linkLabel: 'All operators', staticAgencyWithoutRealtime: false,
         missingFromStaticFeed: false, realtime, scheduled, coverage
       };
       allAgenciesMaximum = Math.max(1, realtime ?? 0, scheduled ?? 0);
@@ -634,9 +634,9 @@ export class AppComponent {
       const hasRealtimeCounts = realtimeByAgency !== undefined;
       const hasBothSources = hasRealtimeCounts && agencies !== undefined;
       goRealtimeSummary = [
-        { id: 'total', label: 'GO-realtime agencies', count: goRealtimeAgencies.size },
+        { id: 'total', label: 'GO-realtime operators', count: goRealtimeAgencies.size },
         {
-          id: 'withoutRealtime', label: 'Agencies without active GTFS-RT messages',
+          id: 'withoutRealtime', label: 'Operators without active GTFS-RT messages',
           count: hasRealtimeCounts ? goRealtimeWithoutMessages : undefined, tone: 'warning'
         },
         {
@@ -680,10 +680,10 @@ export class AppComponent {
   });
   protected readonly agencyActivitySections = computed(() => {
     const activity = {
-      id: 'activity', title: 'Agencies with GTFS-RT messages', emphasized: true, rows: [] as AgencyActivityRow[], total: 0
+      id: 'activity', title: 'Operators with GTFS-RT messages', emphasized: true, rows: [] as AgencyActivityRow[], total: 0
     };
     const staticWithoutRealtime = {
-      id: STATIC_WITHOUT_REALTIME_SECTION_ID, title: 'Agencies in GTFS-static feed without GTFS-RT messages',
+      id: STATIC_WITHOUT_REALTIME_SECTION_ID, title: 'Operators in GTFS-static feed without GTFS-RT messages',
       emphasized: true, rows: [] as AgencyActivityRow[], total: 0
     };
     const withoutRealtimeAndStatic = {
@@ -695,7 +695,7 @@ export class AppComponent {
       emphasized: true, rows: [] as AgencyActivityRow[], total: 0
     };
     const missingFromStaticFeed = {
-      id: 'missing-from-static-feed', title: 'Agencies absent from the loaded GTFS-static feed',
+      id: 'missing-from-static-feed', title: 'Operators absent from the loaded GTFS-static feed',
       emphasized: false, rows: [] as AgencyActivityRow[], total: 0
     };
     const goRealtimeAgencies = this.goRealtimeByAgencyId();

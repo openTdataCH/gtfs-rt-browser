@@ -240,8 +240,8 @@
       </a>
       @if (row.agencyId !== '') {
         @if (isSelected) {
-          <button type="button" class="btn btn-primary btn-sm agency-activity-clear" aria-label="Clear agency selection"
-            title="Clear agency selection" (click)="clearActivityAgencySelection(agencyActivityLink)">
+          <button type="button" class="btn btn-primary btn-sm agency-activity-clear" aria-label="Clear operator selection"
+            title="Clear operator selection" (click)="clearActivityAgencySelection(agencyActivityLink)">
             <span aria-hidden="true">✓</span>
           </button>
         }
@@ -378,7 +378,7 @@
                 </div>
               </div>
               @if (activity?.goRealtimeSummary; as summary) {
-                <div class="d-flex flex-wrap gap-2" role="group" aria-label="GO-realtime agency summary">
+                <div class="d-flex flex-wrap gap-2" role="group" aria-label="GO-realtime operator summary">
                   @for (metric of summary; track metric.id) {
                     @let tone = metric.count ? metric.tone : undefined;
                     <button type="button" class="btn btn-light border text-start px-2 py-1" [disabled]="!metric.count"
@@ -391,11 +391,15 @@
                   }
                 </div>
               }
+              <a class="ms-auto align-self-end mb-1 small link-secondary text-nowrap"
+                href="https://data.opentransportdata.swiss/en/dataset/go-realtime" target="_blank" rel="noopener noreferrer">
+                GO-realtime dataset <span aria-hidden="true">↗</span>
+              </a>
             </div>
             <div class="operators-chart-pane">
               <ng-container [ngTemplateOutlet]="activityChart" />
             </div>
-            <section class="agency-activity-pane border-bottom px-3 py-3" aria-label="Activity by agency">
+            <section class="agency-activity-pane border-bottom px-3 py-3" aria-label="Activity by operator">
               @let activityRowCount = activity ? activity.rows.length : 0;
               @let hasActivityRows = activityRowCount > 0;
               @let visibleRows = visibleAgencyActivityRows();
@@ -404,10 +408,10 @@
               <div class="d-flex align-items-end flex-wrap flex-shrink-0 gap-3 mb-2">
                 <div class="agency-activity-filter d-flex flex-column gap-1">
                   <div class="d-flex flex-wrap align-items-baseline justify-content-between gap-1">
-                    <label for="activity-agency-search" class="timeline-section-heading">Filter by Agency</label>
+                    <label for="activity-agency-search" class="timeline-section-heading">Filter by Operator</label>
                     @if (hasActivityRows) {
                       <span class="small text-secondary" role="status">
-                        {{ visibleRows.length | number }} / {{ activityRowCount | number }} {{ activityRowCount === 1 ? 'agency' : 'agencies' }}
+                        {{ visibleRows.length | number }} / {{ activityRowCount | number }} {{ activityRowCount === 1 ? 'operator' : 'operators' }}
                       </span>
                     }
                   </div>
@@ -426,11 +430,11 @@
               </div>
               @if (!activity?.hasCounts) {
                 @if (measurement) {
-                  <p class="small text-secondary mb-2" role="status">No agency counts were reported for this snapshot.</p>
+                  <p class="small text-secondary mb-2" role="status">No operator counts were reported for this snapshot.</p>
                 } @else if (timelineStatus() === 'error' || parseState().status === 'error') {
-                  <p class="small text-secondary mb-2" role="status">Agency activity counts are unavailable.</p>
+                  <p class="small text-secondary mb-2" role="status">Operator activity counts are unavailable.</p>
                 } @else {
-                  <p class="small text-secondary mb-2" role="status">Loading agency activity…</p>
+                  <p class="small text-secondary mb-2" role="status">Loading operator activity…</p>
                 }
               }
               @if (activity) {
@@ -448,7 +452,7 @@
                       <label class="d-inline-flex align-items-center gap-2">
                         <input #goRealtimeWithoutMessages type="checkbox" class="form-check-input mt-0" aria-controls="activity-agency-list"
                           [checked]="showGoRealtimeWithoutMessages()" (change)="showGoRealtimeWithoutMessages.set(goRealtimeWithoutMessages.checked)">
-                        <span>GO-realtime with no GTFS-RT</span>
+                        <span>GO-realtime operators with no GTFS-RT</span>
                       </label>
                       <label class="d-inline-flex align-items-center gap-2">
                         <input #agencyPercentage type="checkbox" class="form-check-input mt-0"
@@ -485,7 +489,7 @@
                     }
                   </div>
                   @if (visibleRows.length === 0) {
-                    <p class="small text-secondary my-2">No matching agencies.</p>
+                    <p class="small text-secondary my-2">No matching operators.</p>
                   }
                 } @else {
                   <p class="small text-secondary mb-0" role="status">No active messages or scheduled trips at this time.</p>
