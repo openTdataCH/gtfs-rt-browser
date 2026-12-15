@@ -262,6 +262,15 @@ export class AppComponent {
   private readonly agenciesById = signal<ReadonlyMap<string, AgencyJSON>>(new Map());
   private readonly organisationsByAgencyId = signal<ReadonlyMap<string, BusinessOrganisationDto>>(new Map());
   private readonly goRealtimeAgencies = signal<readonly GoRealtimeAgencyDto[]>([]);
+  private readonly goRealtimeByAgencyId = computed(() => {
+    const byAgencyId = new Map<string, GoRealtimeAgencyDto>();
+    for (const agency of this.goRealtimeAgencies()) {
+      if (!byAgencyId.has(agency.agencyId)) {
+        byAgencyId.set(agency.agencyId, agency);
+      }
+    }
+    return byAgencyId;
+  });
   protected readonly stopsLookupError = signal<string | undefined>(undefined);
   private readonly shapesGraphMappings = signal<ShapesGraphMappings | undefined>(undefined);
   private readonly scheduledTripsByAgency = signal<ReadonlyMap<string, readonly GtfsDayTripTimelineRow[]>>(new Map());
@@ -411,10 +420,9 @@ export class AppComponent {
     let reportedRealtimeTotal: number | undefined;
     if (measurement === undefined) {
       realtimeByAgency = this.activeRealtimeMessagesByAgency();
-      if (realtimeByAgency === undefined) {
-        return undefined;
+      if (realtimeByAgency !== undefined) {
+        scheduledByAgency = this.staticActiveTripsByAgency() ?? new Map<string, number>();
       }
-      scheduledByAgency = this.staticActiveTripsByAgency() ?? new Map<string, number>();
     } else {
       const month = measurement.day.slice(0, 7);
       const day = measurement.day.slice(8);
@@ -429,12 +437,17 @@ export class AppComponent {
       if (scheduledCounts !== undefined) {
         scheduledByAgency = new Map(Object.entries(scheduledCounts));
       }
-      if (realtimeByAgency === undefined && scheduledByAgency === undefined) {
-        return undefined;
-      }
     }
 
-    const agencyIds = new Set<string>(realtimeByAgency?.keys());
+    const goRealtimeAgencies = this.goRealtimeByAgencyId();
+    const hasCounts = realtimeByAgency !== undefined || scheduledByAgency !== undefined;
+    if (!hasCounts && goRealtimeAgencies.size === 0) {
+      return undefined;
+    }
+    const agencyIds = new Set(goRealtimeAgencies.keys());
+    for (const agencyId of realtimeByAgency?.keys() ?? []) {
+      agencyIds.add(agencyId);
+    }
     for (const agencyId of scheduledByAgency?.keys() ?? []) {
       agencyIds.add(agencyId);
     }
@@ -454,14 +467,24 @@ export class AppComponent {
       if (scheduledByAgency !== undefined) {
         scheduled = scheduledByAgency.get(agencyId) ?? 0;
       }
-      if ((realtime ?? 0) === 0 && (scheduled ?? 0) === 0) {
+      const listedAgency = goRealtimeAgencies.get(agencyId);
+      if (listedAgency === undefined && (realtime ?? 0) === 0 && (scheduled ?? 0) === 0) {
         continue;
       }
 
       let name: string | undefined;
       let linkLabel = 'Unknown agency';
       if (agencyId !== '_no_agency') {
-        const agencyName = organisations.get(agencyId)?.descriptionDe ?? agencies.get(agencyId)?.agency_name;
+        let agencyName = organisations.get(agencyId)?.descriptionDe;
+        if (!agencyName) {
+          agencyName = agencies.get(agencyId)?.agency_name;
+        }
+        if (!agencyName) {
+          agencyName = listedAgency?.entry.descriptionEn;
+        }
+        if (!agencyName) {
+          agencyName = listedAgency?.entry.abbreviationEn;
+        }
         linkLabel = agencyId;
         if (agencyName) {
           name = agencyName;
@@ -496,7 +519,7 @@ export class AppComponent {
       return left.agencyId.localeCompare(right.agencyId);
     });
     let allAgencies: AgencyActivityRow | undefined;
-    if (rows.length > 0) {
+    if (hasCounts && rows.length > 0) {
       let realtime = reportedRealtimeTotal;
       if (realtime === undefined && realtimeByAgency !== undefined) {
         realtime = totalRealtime;
@@ -509,7 +532,7 @@ export class AppComponent {
       allAgencies = { agencyId: '', name: undefined, linkLabel: 'All agencies', realtime, scheduled, coverage };
       allAgenciesMaximum = Math.max(1, realtime ?? 0, scheduled ?? 0);
     }
-    return { rows, agencyMaximum, allAgencies, allAgenciesMaximum };
+    return { rows, agencyMaximum, allAgencies, allAgenciesMaximum, hasCounts };
   });
   protected readonly visibleAgencyActivityRows = computed(() => {
     const activity = this.agencyActivity();
@@ -521,9 +544,12 @@ export class AppComponent {
       return activity.rows;
     }
     const organisations = this.organisationsByAgencyId();
+    const goRealtimeAgencies = this.goRealtimeByAgencyId();
     const rows = activity.rows.filter(row => {
       const abbreviation = organisations.get(row.agencyId)?.abbreviationDe ?? '';
-      const agencyText = `${row.name ?? ''} ${row.linkLabel} ${row.agencyId} ${abbreviation}`.toLowerCase();
+      const listedAgency = goRealtimeAgencies.get(row.agencyId)?.entry;
+      const agencyText = [row.name, row.linkLabel, row.agencyId, abbreviation,
+        listedAgency?.descriptionEn, listedAgency?.abbreviationEn].join(' ').toLowerCase();
       return agencyText.includes(search);
     });
     return rows;
