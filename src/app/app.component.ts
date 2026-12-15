@@ -73,6 +73,12 @@ interface AgencyActivityRow {
   readonly coverage: number | undefined;
 }
 
+interface GoRealtimeSummaryMetric {
+  readonly id: 'total' | 'withoutRealtime' | 'withoutRealtimeAndStatic';
+  readonly label: string;
+  readonly count: number | undefined;
+}
+
 interface AgencyOption {
   readonly key: string;
   readonly agencyId: string;
@@ -462,6 +468,8 @@ export class AppComponent {
     let allAgenciesMaximum = 1;
     let totalRealtime = 0;
     let totalScheduled = 0;
+    let goRealtimeWithoutMessages = 0;
+    let goRealtimeWithoutEitherFeed = 0;
     for (const agencyId of agencyIds) {
       let realtime: number | undefined;
       if (realtimeByAgency !== undefined) {
@@ -481,6 +489,12 @@ export class AppComponent {
       const staticAgency = agencies?.get(agencyId);
       const missingFromStaticFeed = agencyId !== '_no_agency' && agencies !== undefined && staticAgency === undefined;
       const staticAgencyWithoutRealtime = staticAgency !== undefined && realtime === 0;
+      if (listedAgency !== undefined && realtime === 0) {
+        goRealtimeWithoutMessages++;
+        if (missingFromStaticFeed) {
+          goRealtimeWithoutEitherFeed++;
+        }
+      }
       if (agencyId !== '_no_agency') {
         let agencyName = organisations.get(agencyId)?.descriptionDe;
         if (!agencyName) {
@@ -561,7 +575,23 @@ export class AppComponent {
       };
       allAgenciesMaximum = Math.max(1, realtime ?? 0, scheduled ?? 0);
     }
-    return { rows, agencyMaximum, allAgencies, allAgenciesMaximum, hasCounts };
+    let goRealtimeSummary: readonly GoRealtimeSummaryMetric[] | undefined;
+    if (goRealtimeAgencies.size > 0) {
+      const hasRealtimeCounts = realtimeByAgency !== undefined;
+      const hasBothSources = hasRealtimeCounts && agencies !== undefined;
+      goRealtimeSummary = [
+        { id: 'total', label: 'GO-realtime agencies', count: goRealtimeAgencies.size },
+        {
+          id: 'withoutRealtime', label: 'Agencies without active GTFS-RT messages',
+          count: hasRealtimeCounts ? goRealtimeWithoutMessages : undefined
+        },
+        {
+          id: 'withoutRealtimeAndStatic', label: 'Agencies with no active GTFS-RT and no GTFS-static entry',
+          count: hasBothSources ? goRealtimeWithoutEitherFeed : undefined
+        }
+      ];
+    }
+    return { rows, agencyMaximum, allAgencies, allAgenciesMaximum, hasCounts, goRealtimeSummary };
   });
   protected readonly visibleAgencyActivityRows = computed(() => {
     const activity = this.agencyActivity();
@@ -1263,6 +1293,39 @@ export class AppComponent {
   protected filterAgencyActivity(query: string): void {
     this.agencyActivitySearch.set(query);
     this.agencyActivityList()?.nativeElement.scrollTo({ top: 0 });
+  }
+  protected scrollToGoRealtimeSection(metric: GoRealtimeSummaryMetric['id']): void {
+    const goRealtimeAgencies = this.goRealtimeByAgencyId();
+    const matches = (row: AgencyActivityRow): boolean => {
+      if (!goRealtimeAgencies.has(row.agencyId)) {
+        return false;
+      }
+      if (metric === 'total') {
+        return true;
+      }
+      if (row.realtime !== 0) {
+        return false;
+      }
+      if (metric === 'withoutRealtimeAndStatic') {
+        return row.missingFromStaticFeed;
+      }
+      return true;
+    };
+
+    let section = this.agencyActivitySections().find(candidate => candidate.rows.some(matches));
+    if (section === undefined) {
+      this.agencyActivitySearch.set('');
+      this.showGoRealtimeWithoutMessages.set(false);
+      section = this.agencyActivitySections().find(candidate => candidate.rows.some(matches));
+    }
+    if (section !== undefined) {
+      const sectionId = `agency-activity-section-${section.id}`;
+      window.requestAnimationFrame(() => {
+        const element = document.getElementById(sectionId);
+        element?.focus({ preventScroll: true });
+        element?.scrollIntoView({ block: 'start' });
+      });
+    }
   }
   protected clearActivityAgencySelection(rowLink: HTMLAnchorElement): void {
     this.applyAgencyFilter('');

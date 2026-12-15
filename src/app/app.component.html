@@ -348,6 +348,7 @@
             @let snapshot = measurement ? measurement : roundedFeedTime();
             @let comparison = operatorsComparison();
             @let neighbors = comparison?.adjacentMeasurements();
+            @let activity = agencyActivity();
             <div class="operators-selection d-flex align-items-center flex-wrap gap-2 border-bottom" role="group" aria-label="Operator snapshot controls">
               <div class="timeline-now-control">
                 <div class="timeline-count timeline-count-static">
@@ -363,6 +364,17 @@
                     (click)="comparison?.selectAdjacentMeasurement(1)">→</button>
                 </div>
               </div>
+              @if (activity?.goRealtimeSummary; as summary) {
+                <div class="d-flex flex-wrap gap-2" role="group" aria-label="GO-realtime agency summary">
+                  @for (metric of summary; track metric.id) {
+                    <button type="button" class="btn btn-light border text-start px-2 py-1" [disabled]="!metric.count"
+                      (click)="scrollToGoRealtimeSection(metric.id)">
+                      <span class="d-block small text-secondary">{{ metric.label }}</span>
+                      <strong>{{ (metric.count | number) ?? '—' }}</strong>
+                    </button>
+                  }
+                </div>
+              }
               @if (measurement) {
                 <button type="button" class="btn btn-outline-secondary btn-sm" (click)="selectedAgencyMeasurement.set(undefined)">Reset selection</button>
               }
@@ -371,7 +383,6 @@
               <ng-container [ngTemplateOutlet]="activityChart" />
             </div>
             <section class="agency-activity-pane border-bottom px-3 py-3" aria-label="Activity by agency">
-              @let activity = agencyActivity();
               @let activityRowCount = activity ? activity.rows.length : 0;
               @let hasActivityRows = activityRowCount > 0;
               @let visibleRows = visibleAgencyActivityRows();
@@ -434,7 +445,7 @@
                   </div>
                   <div #agencyActivityList id="activity-agency-list" class="agency-activity-list">
                     @for (section of agencyActivitySections(); track section.id) {
-                      <div>
+                      <div [id]="'agency-activity-section-' + section.id" tabindex="-1">
                         @if (section.title) {
                           <h2 class="position-sticky top-0 z-1 border-top bg-body-tertiary px-2 py-2 small fw-semibold text-secondary mb-0">
                             {{ section.title }}
