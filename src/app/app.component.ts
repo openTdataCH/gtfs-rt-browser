@@ -66,6 +66,7 @@ interface AgencyActivityRow {
   readonly agencyId: string;
   readonly name: string | undefined;
   readonly linkLabel: string;
+  readonly staticAgencyWithoutActivity: boolean;
   readonly missingFromStaticFeed: boolean;
   readonly realtime: number | undefined;
   readonly scheduled: number | undefined;
@@ -477,11 +478,13 @@ export class AppComponent {
 
       let name: string | undefined;
       let linkLabel = 'Unknown agency';
-      const missingFromStaticFeed = agencyId !== '_no_agency' && agencies !== undefined && !agencies.has(agencyId);
+      const staticAgency = agencies?.get(agencyId);
+      const missingFromStaticFeed = agencyId !== '_no_agency' && agencies !== undefined && staticAgency === undefined;
+      const staticAgencyWithoutActivity = staticAgency !== undefined && realtime === 0 && scheduled === 0;
       if (agencyId !== '_no_agency') {
         let agencyName = organisations.get(agencyId)?.descriptionDe;
         if (!agencyName) {
-          agencyName = agencies?.get(agencyId)?.agency_name;
+          agencyName = staticAgency?.agency_name;
         }
         if (!agencyName) {
           agencyName = listedAgency?.entry.descriptionEn;
@@ -496,7 +499,7 @@ export class AppComponent {
         }
       }
       const coverage = activityCoverageRatio(realtime, scheduled);
-      const row = { agencyId, name, linkLabel, missingFromStaticFeed, realtime, scheduled, coverage };
+      const row = { agencyId, name, linkLabel, staticAgencyWithoutActivity, missingFromStaticFeed, realtime, scheduled, coverage };
       if (agencyId === '_no_agency') {
         unknownAgency = row;
       } else {
@@ -511,6 +514,9 @@ export class AppComponent {
     rows.sort((left, right) => {
       if (left.missingFromStaticFeed !== right.missingFromStaticFeed) {
         return left.missingFromStaticFeed ? 1 : -1;
+      }
+      if (left.staticAgencyWithoutActivity !== right.staticAgencyWithoutActivity) {
+        return left.staticAgencyWithoutActivity ? 1 : -1;
       }
       if (showPercentage) {
         const byCoverage = (right.coverage ?? -1) - (left.coverage ?? -1);
@@ -531,11 +537,11 @@ export class AppComponent {
       return left.agencyId.localeCompare(right.agencyId);
     });
     if (unknownAgency !== undefined) {
-      const firstMissingFromStaticFeed = rows.findIndex(row => row.missingFromStaticFeed);
-      if (firstMissingFromStaticFeed === -1) {
+      const firstSectionDivider = rows.findIndex(row => row.staticAgencyWithoutActivity || row.missingFromStaticFeed);
+      if (firstSectionDivider === -1) {
         rows.push(unknownAgency);
       } else {
-        rows.splice(firstMissingFromStaticFeed, 0, unknownAgency);
+        rows.splice(firstSectionDivider, 0, unknownAgency);
       }
     }
     let allAgencies: AgencyActivityRow | undefined;
@@ -549,7 +555,10 @@ export class AppComponent {
         scheduled = totalScheduled;
       }
       const coverage = activityCoverageRatio(realtime, scheduled);
-      allAgencies = { agencyId: '', name: undefined, linkLabel: 'All agencies', missingFromStaticFeed: false, realtime, scheduled, coverage };
+      allAgencies = {
+        agencyId: '', name: undefined, linkLabel: 'All agencies', staticAgencyWithoutActivity: false,
+        missingFromStaticFeed: false, realtime, scheduled, coverage
+      };
       allAgenciesMaximum = Math.max(1, realtime ?? 0, scheduled ?? 0);
     }
     return { rows, agencyMaximum, allAgencies, allAgenciesMaximum, hasCounts };
@@ -581,10 +590,11 @@ export class AppComponent {
     });
     return rows;
   });
-  protected readonly missingFromStaticFeedStartIndex = computed(() => {
+  protected readonly agencyActivitySectionStarts = computed(() => {
     const rows = this.visibleAgencyActivityRows();
-    const index = rows.findIndex(row => row.missingFromStaticFeed);
-    return index;
+    const staticWithoutActivity = rows.findIndex(row => row.staticAgencyWithoutActivity);
+    const missingFromStaticFeed = rows.findIndex(row => row.missingFromStaticFeed);
+    return { staticWithoutActivity, missingFromStaticFeed };
   });
   protected readonly lastRealtimeOccurrenceByAgency = computed(() => {
     const occurrences = new Map<string, { day: string; daysAgo: number }>();
