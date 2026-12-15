@@ -25,6 +25,8 @@ const TIMELINE_LEAD_MINUTES = 60;
 const TIMELINE_START_MINUTES = 3 * 60;
 const TIMELINE_END_MINUTES = 27 * 60;
 const NOW_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+const WITHOUT_REALTIME_AND_STATIC_LABEL = 'Agencies with no active GTFS-RT and no GTFS-static entry';
+const STATIC_WITHOUT_REALTIME_SECTION_ID = 'static-without-realtime';
 
 type TripView = 'operators' | 'timeline' | 'map' | 'errors';
 
@@ -586,7 +588,7 @@ export class AppComponent {
           count: hasRealtimeCounts ? goRealtimeWithoutMessages : undefined
         },
         {
-          id: 'withoutRealtimeAndStatic', label: 'Agencies with no active GTFS-RT and no GTFS-static entry',
+          id: 'withoutRealtimeAndStatic', label: WITHOUT_REALTIME_AND_STATIC_LABEL,
           count: hasBothSources ? goRealtimeWithoutEitherFeed : undefined
         }
       ];
@@ -623,18 +625,27 @@ export class AppComponent {
   protected readonly agencyActivitySections = computed(() => {
     const activity = { id: 'activity', title: 'Agencies with GTFS-RT messages', rows: [] as AgencyActivityRow[], total: 0 };
     const staticWithoutRealtime = {
-      id: 'static-without-realtime', title: 'Agencies in GTFS-static feed without GTFS-RT messages',
+      id: STATIC_WITHOUT_REALTIME_SECTION_ID, title: 'Agencies in GTFS-static feed without GTFS-RT messages',
+      rows: [] as AgencyActivityRow[], total: 0
+    };
+    const withoutRealtimeAndStatic = {
+      id: 'without-realtime-and-static', title: WITHOUT_REALTIME_AND_STATIC_LABEL,
       rows: [] as AgencyActivityRow[], total: 0
     };
     const missingFromStaticFeed = {
       id: 'missing-from-static-feed', title: 'Agencies absent from the loaded GTFS-static feed',
       rows: [] as AgencyActivityRow[], total: 0
     };
+    const goRealtimeAgencies = this.goRealtimeByAgencyId();
     const visibleAgencyIds = new Set(this.visibleAgencyActivityRows().map(row => row.agencyId));
     for (const row of this.agencyActivity()?.rows ?? []) {
       let section = activity;
       if (row.missingFromStaticFeed) {
-        section = missingFromStaticFeed;
+        if (row.realtime === 0 && goRealtimeAgencies.has(row.agencyId)) {
+          section = withoutRealtimeAndStatic;
+        } else {
+          section = missingFromStaticFeed;
+        }
       } else if (row.staticAgencyWithoutRealtime) {
         section = staticWithoutRealtime;
       }
@@ -646,7 +657,7 @@ export class AppComponent {
     if (activity.rows.some(row => row.realtime === undefined || row.realtime <= 0)) {
       activity.title = '';
     }
-    const sections = [activity, staticWithoutRealtime, missingFromStaticFeed];
+    const sections = [activity, staticWithoutRealtime, withoutRealtimeAndStatic, missingFromStaticFeed];
     return sections.filter(section => section.rows.length > 0);
   });
   protected readonly lastRealtimeOccurrenceByAgency = computed(() => {
@@ -1312,18 +1323,37 @@ export class AppComponent {
       return true;
     };
 
-    let section = this.agencyActivitySections().find(candidate => candidate.rows.some(matches));
+    const preferStaticSection = metric === 'withoutRealtime'
+      && this.agencyActivity()?.rows.some(row => row.staticAgencyWithoutRealtime);
+    const findSection = () => {
+      const sections = this.agencyActivitySections();
+      if (preferStaticSection) {
+        return sections.find(candidate => candidate.id === STATIC_WITHOUT_REALTIME_SECTION_ID);
+      }
+      return sections.find(candidate => candidate.rows.some(matches));
+    };
+
+    let section = findSection();
     if (section === undefined) {
       this.agencyActivitySearch.set('');
       this.showGoRealtimeWithoutMessages.set(false);
-      section = this.agencyActivitySections().find(candidate => candidate.rows.some(matches));
+      section = findSection();
     }
     if (section !== undefined) {
       const sectionId = `agency-activity-section-${section.id}`;
       window.requestAnimationFrame(() => {
+        const list = this.agencyActivityList()?.nativeElement;
         const element = document.getElementById(sectionId);
-        element?.focus({ preventScroll: true });
-        element?.scrollIntoView({ block: 'start' });
+        if (element === null) {
+          return;
+        }
+        element.focus({ preventScroll: true });
+        if (list !== undefined && list.scrollHeight > list.clientHeight) {
+          const offset = element.getBoundingClientRect().top - list.getBoundingClientRect().top;
+          list.scrollTo({ top: list.scrollTop + offset });
+        } else {
+          element.scrollIntoView({ block: 'start' });
+        }
       });
     }
   }
