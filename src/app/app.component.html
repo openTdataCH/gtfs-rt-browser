@@ -199,7 +199,7 @@
             {{ row.name + ' ' }}
           }
           {{ row.linkLabel }}
-          @if (row.missingFromStaticFeed) {
+          @if (row.missingFromStaticFeed || (row.agencyId !== '_no_agency' && row.scheduled === 0)) {
             @if (lastRealtimeOccurrenceByAgency().get(row.agencyId); as occurrence) {
               <small class="d-block fw-normal text-secondary">
                 Last GTFS-RT seen {{ occurrence.day }}
