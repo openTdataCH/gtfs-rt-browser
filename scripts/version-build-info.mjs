@@ -15,7 +15,7 @@ const appHtml = html.replace(scriptReference, `src="build-info.js?v=${version}"`
 writeFileSync(indexPath, appHtml, 'utf8');
 
 // Serve direct visits to view routes on static hosts.
-for (const view of ['activity', 'map']) {
+for (const view of ['agency', 'timeline', 'map']) {
   const viewDirectory = join(outputDirectory, view);
   mkdirSync(viewDirectory, { recursive: true });
   writeFileSync(join(viewDirectory, 'index.html'), appHtml, 'utf8');

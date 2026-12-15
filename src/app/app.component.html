@@ -1,5 +1,5 @@
 @let isMap = activeView() === 'map';
-@let isActivity = activeView() === 'activity';
+@let isOperators = activeView() === 'operators';
 
 <div class="app-layout d-flex flex-column min-vh-100">
   <header class="app-header d-flex align-items-center gap-3 px-4 py-3">
@@ -8,12 +8,12 @@
     </h1>
     <a class="badge text-bg-light text-decoration-none" [href]="homeHref">TripUpdates</a>
     <div class="header-view-switch btn-group btn-group-sm" role="group" aria-label="Trip update views">
-      <a class="btn" [href]="activityHref()"
-        [class.btn-light]="isActivity"
-        [class.btn-outline-light]="!isActivity"
-        [attr.aria-current]="isActivity ? 'page' : null"
-        (click)="openView($event, 'activity')">
-        Activity
+      <a class="btn" [href]="operatorsHref()"
+        [class.btn-light]="isOperators"
+        [class.btn-outline-light]="!isOperators"
+        [attr.aria-current]="isOperators ? 'page' : null"
+        (click)="openView($event, 'operators')">
+        Operators
       </a>
       <a class="btn" [href]="timelineHref()"
         [class.btn-light]="activeView() === 'timeline'"
@@ -64,9 +64,9 @@
     }
 
     <ng-template #sharedTripFilters>
-      @let visibleSnapshotLabel = isActivity ? undefined : snapshotLabel;
+      @let visibleSnapshotLabel = isOperators ? undefined : snapshotLabel;
       <div class="timeline-shared-filters align-items-start border-bottom bg-white" role="group"
-        [attr.aria-label]="isActivity ? 'Time filters' : 'Time and agency filters'">
+        [attr.aria-label]="isOperators ? 'Time filters' : 'Time and agency filters'">
         @if (visibleSnapshotLabel) {
           <div class="timeline-now-control timeline-now-section">
             <div class="timeline-count timeline-count-static timeline-snapshot-label">
@@ -100,7 +100,7 @@
             </div>
           </div>
         </section>
-        @if (!isActivity) {
+        @if (!isOperators) {
           <div class="d-flex flex-column gap-1 mw-100">
             <label id="timeline-agency-label" class="timeline-section-heading" for="timeline-agency">Agencies</label>
             <div class="d-flex flex-wrap align-items-center gap-2">
@@ -191,14 +191,34 @@
       @let labelId = 'agency-activity-label-' + index;
       @let countsId = 'agency-activity-counts-' + index;
       <a #agencyActivityLink class="agency-activity-row text-reset text-decoration-none" [class.selected]="isSelected"
-        [href]="agencyActivityHref(row.agencyId)" [attr.aria-current]="isSelected ? 'true' : null"
+        [href]="operatorHref(row.agencyId)" [attr.aria-current]="isSelected ? 'true' : null"
         [attr.aria-labelledby]="labelId" [attr.aria-describedby]="countsId"
-        (click)="openAgencyActivity($event, row.agencyId)">
+        (click)="openOperator($event, row.agencyId)">
         <span class="agency-activity-name" [id]="labelId">
           @if (row.name) {
             {{ row.name + ' ' }}
           }
           {{ row.linkLabel }}
+          @if (row.unlistedRealtimeMessages !== undefined) {
+            <small class="d-block fw-normal text-secondary">
+              {{ row.unlistedRealtimeMessages | number }} GTFS-RT {{ row.unlistedRealtimeMessages === 1 ? 'message' : 'messages' }} in this snapshot
+              @if (row.sboid) { · {{ row.sboid }} }
+            </small>
+          }
+          @if (row.missingFromStaticFeed || (row.agencyId !== '_no_agency' && row.scheduled === 0)) {
+            @if (lastRealtimeOccurrenceByAgency().get(row.agencyId); as occurrence) {
+              <small class="d-block fw-normal text-secondary">
+                Last GTFS-RT seen {{ occurrence.day }}
+                @if (occurrence.daysAgo === 0) {
+                  (today)
+                } @else if (occurrence.daysAgo === 1) {
+                  (yesterday)
+                } @else {
+                  ({{ occurrence.daysAgo | number }} days ago)
+                }
+              </small>
+            }
+          }
         </span>
         <div class="agency-activity-measure">
           <div class="agency-activity-track" aria-hidden="true">
@@ -220,8 +240,8 @@
       </a>
       @if (row.agencyId !== '') {
         @if (isSelected) {
-          <button type="button" class="btn btn-primary btn-sm agency-activity-clear" aria-label="Clear agency selection"
-            title="Clear agency selection" (click)="clearActivityAgencySelection(agencyActivityLink)">
+          <button type="button" class="btn btn-primary btn-sm agency-activity-clear" aria-label="Clear operator selection"
+            title="Clear operator selection" (click)="clearActivityAgencySelection(agencyActivityLink)">
             <span aria-hidden="true">✓</span>
           </button>
         }
@@ -230,10 +250,10 @@
 
     <ng-template #activityChart>
       <div class="activity-chart-frame text-secondary border-bottom bg-white px-3 py-2">
-        <app-gtfs-rt-comparison [class.activity-fill]="isActivity" [reports]="monthlyActivityReports()" [day]="metadata()!.feedDay"
-          [time]="nowTime()" [comparisonHour]="comparisonHour()" [agencyId]="agencyFilter()" [realtime]="activeRealtimeMessages()"
-          [scheduled]="activeStaticTrips()" [selectable]="isActivity"
-          [selectedMeasurement]="isActivity ? selectedAgencyMeasurement() : undefined"
+        <app-gtfs-rt-comparison [class.activity-fill]="isOperators" [reports]="monthlyActivityReports()" [day]="comparisonDay()!"
+          [time]="comparisonTime()" [comparisonHour]="comparisonHour()" [agencyId]="agencyFilter()" [realtime]="activeRealtimeMessages()"
+          [scheduled]="activeStaticTrips()" [selectable]="isOperators"
+          [selectedMeasurement]="isOperators ? selectedAgencyMeasurement() : undefined"
           (measurementSelected)="selectedAgencyMeasurement.set($event)" />
       </div>
     </ng-template>
@@ -328,18 +348,25 @@
             @if (parseState().status === 'loading') { <span class="spinner-border text-primary"></span><span class="text-secondary">Decoding GTFS-RT feed…</span> }
             @else { <span class="text-secondary">No TripUpdate messages are available.</span> }
           </section>
-        } @else if (isActivity) {
-          <section class="activity-pane flex-grow-1 bg-white" aria-label="Trip activity">
+        } @else if (isOperators) {
+          <section class="operators-pane flex-grow-1 bg-white" aria-label="Operator activity">
             @let measurement = selectedAgencyMeasurement();
-            @let selectionDay = measurement ? measurement.day : metadata()?.feedDay;
-            @let selectionTime = measurement ? measurement.time : nowTime();
-            @let comparison = activityComparison();
+            @let snapshot = measurement ? measurement : roundedFeedTime();
+            @let comparison = operatorsComparison();
             @let neighbors = comparison?.adjacentMeasurements();
-            <div class="activity-selection d-flex align-items-center flex-wrap gap-2 border-bottom" role="group" aria-label="Activity selection">
+            @let activity = agencyActivity();
+            <div class="operators-selection d-flex align-items-center flex-wrap gap-2 border-bottom" role="group" aria-label="Operator snapshot controls">
               <div class="timeline-now-control">
-                <div class="timeline-count timeline-count-static">
-                  <span class="timeline-section-heading">Selection</span>
-                  <strong>{{ selectionDay }} {{ selectionTime }}</strong>
+                <div class="timeline-now-row">
+                  <div class="timeline-count timeline-count-static">
+                    <span class="timeline-section-heading">{{ !measurement && isLatestFeed ? 'Latest' : 'Snapshot' }}</span>
+                    <strong>{{ snapshot?.day }} {{ snapshot?.time }}</strong>
+                  </div>
+                  @if (measurement) {
+                    <button type="button" class="btn btn-outline-secondary btn-sm timeline-now-reset"
+                      title="Reset snapshot selection" aria-label="Reset snapshot selection"
+                      (click)="selectedAgencyMeasurement.set(undefined)">↻</button>
+                  }
                 </div>
                 <div class="btn-group" role="group" aria-label="Browse activity measurements">
                   <button type="button" class="btn btn-outline-secondary btn-sm timeline-now-step" title="Previous measurement"
@@ -350,26 +377,41 @@
                     (click)="comparison?.selectAdjacentMeasurement(1)">→</button>
                 </div>
               </div>
-              @if (measurement) {
-                <button type="button" class="btn btn-outline-secondary btn-sm" (click)="selectedAgencyMeasurement.set(undefined)">Reset selection</button>
+              @if (activity?.goRealtimeSummary; as summary) {
+                <div class="d-flex flex-wrap gap-2" role="group" aria-label="GO-realtime operator summary">
+                  @for (metric of summary; track metric.id) {
+                    @let tone = metric.count ? metric.tone : undefined;
+                    <button type="button" class="btn btn-light border text-start px-2 py-1" [disabled]="!metric.count"
+                      [class.go-realtime-summary-warning]="tone === 'warning'"
+                      [class.go-realtime-summary-danger]="tone === 'danger'"
+                      (click)="scrollToGoRealtimeSection(metric.id)">
+                      <span class="d-block small" [class.text-secondary]="!tone">{{ metric.label }}</span>
+                      <strong>{{ (metric.count | number) ?? '—' }}</strong>
+                    </button>
+                  }
+                </div>
               }
+              <a class="ms-auto align-self-end mb-1 small link-secondary text-nowrap"
+                href="https://data.opentransportdata.swiss/en/dataset/go-realtime" target="_blank" rel="noopener noreferrer">
+                GO-realtime dataset <span aria-hidden="true">↗</span>
+              </a>
             </div>
-            <div class="activity-chart-pane">
+            <div class="operators-chart-pane">
               <ng-container [ngTemplateOutlet]="activityChart" />
             </div>
-            <section class="agency-activity-pane border-bottom px-3 py-3" aria-label="Activity by agency">
-              @let activity = agencyActivity();
+            <section class="agency-activity-pane border-bottom px-3 py-3" aria-label="Activity by operator">
               @let activityRowCount = activity ? activity.rows.length : 0;
               @let hasActivityRows = activityRowCount > 0;
               @let visibleRows = visibleAgencyActivityRows();
+              @let hasAgencyActivityFilter = agencyActivitySearch().trim() !== '' || showGoRealtimeWithoutMessages();
               @let showPercentage = showAgencyActivityPercentage();
               <div class="d-flex align-items-end flex-wrap flex-shrink-0 gap-3 mb-2">
                 <div class="agency-activity-filter d-flex flex-column gap-1">
                   <div class="d-flex flex-wrap align-items-baseline justify-content-between gap-1">
-                    <label for="activity-agency-search" class="timeline-section-heading">Filter by Agency</label>
+                    <label for="activity-agency-search" class="timeline-section-heading">Filter by Operator</label>
                     @if (hasActivityRows) {
                       <span class="small text-secondary" role="status">
-                        {{ visibleRows.length | number }} / {{ activityRowCount | number }} {{ activityRowCount === 1 ? 'agency' : 'agencies' }}
+                        {{ visibleRows.length | number }} / {{ activityRowCount | number }} {{ activityRowCount === 1 ? 'operator' : 'operators' }}
                       </span>
                     }
                   </div>
@@ -386,6 +428,15 @@
                   }
                 }
               </div>
+              @if (!activity?.hasCounts) {
+                @if (measurement) {
+                  <p class="small text-secondary mb-2" role="status">No operator counts were reported for this snapshot.</p>
+                } @else if (timelineStatus() === 'error' || parseState().status === 'error') {
+                  <p class="small text-secondary mb-2" role="status">Operator activity counts are unavailable.</p>
+                } @else {
+                  <p class="small text-secondary mb-2" role="status">Loading operator activity…</p>
+                }
+              }
               @if (activity) {
                 @if (hasActivityRows) {
                   <div class="d-flex flex-wrap flex-shrink-0 align-items-center gap-2 small text-secondary mb-2">
@@ -397,32 +448,52 @@
                         <span><span class="agency-activity-swatch agency-activity-scheduled"></span> Active GTFS-S trips</span>
                       }
                     </div>
-                    <label class="d-inline-flex align-items-center gap-2 ms-auto">
-                      <input #agencyPercentage type="checkbox" class="form-check-input mt-0"
-                        [checked]="showPercentage" (change)="showAgencyActivityPercentage.set(agencyPercentage.checked)">
-                      <span>Coverage %</span>
-                    </label>
+                    <div class="d-flex flex-wrap align-items-center gap-3 ms-auto">
+                      <label class="d-inline-flex align-items-center gap-2">
+                        <input #goRealtimeWithoutMessages type="checkbox" class="form-check-input mt-0" aria-controls="activity-agency-list"
+                          [checked]="showGoRealtimeWithoutMessages()" (change)="showGoRealtimeWithoutMessages.set(goRealtimeWithoutMessages.checked)">
+                        <span>GO-realtime operators with no GTFS-RT</span>
+                      </label>
+                      <label class="d-inline-flex align-items-center gap-2">
+                        <input #agencyPercentage type="checkbox" class="form-check-input mt-0"
+                          [checked]="showPercentage" (change)="showAgencyActivityPercentage.set(agencyPercentage.checked)">
+                        <span>Coverage %</span>
+                      </label>
+                    </div>
                   </div>
-                  <ul #agencyActivityList id="activity-agency-list" class="agency-activity-list list-unstyled mb-0" role="list">
-                    @for (row of visibleRows; track row.agencyId) {
-                      <li class="position-relative">
-                        <ng-container [ngTemplateOutlet]="agencyActivityRow"
-                          [ngTemplateOutletContext]="{ $implicit: row, countMaximum: activity.agencyMaximum, index: $index }" />
-                      </li>
+                  <div #agencyActivityList id="activity-agency-list" class="agency-activity-list">
+                    @for (section of agencyActivitySections(); track section.id) {
+                      <div [id]="'agency-activity-section-' + section.id" tabindex="-1">
+                        @if (section.title) {
+                          <h2 class="agency-activity-heading position-sticky top-0 z-1 border-top bg-body-tertiary px-2 py-2 small mb-0"
+                            [class.agency-activity-heading-emphasized]="section.emphasized">
+                            {{ section.title }}
+                            <span class="ms-1 fw-normal text-nowrap">
+                              @if (hasAgencyActivityFilter) {
+                                ({{ section.rows.length | number }} / {{ section.total | number }})
+                              } @else {
+                                ({{ section.total | number }})
+                              }
+                            </span>
+                          </h2>
+                        }
+                        <ul class="list-unstyled mb-0" role="list">
+                          @for (row of section.rows; track row.agencyId) {
+                            <li class="position-relative">
+                              <ng-container [ngTemplateOutlet]="agencyActivityRow"
+                                [ngTemplateOutletContext]="{ $implicit: row, countMaximum: activity.agencyMaximum, index: section.id + '-' + $index }" />
+                            </li>
+                          }
+                        </ul>
+                      </div>
                     }
-                  </ul>
+                  </div>
                   @if (visibleRows.length === 0) {
-                    <p class="small text-secondary my-2">No matching agencies.</p>
+                    <p class="small text-secondary my-2">No matching operators.</p>
                   }
                 } @else {
                   <p class="small text-secondary mb-0" role="status">No active messages or scheduled trips at this time.</p>
                 }
-              } @else if (measurement) {
-                <p class="small text-secondary mb-0" role="status">No agency counts were reported for this snapshot.</p>
-              } @else if (timelineStatus() === 'error' || parseState().status === 'error') {
-                <p class="small text-secondary mb-0" role="status">Agency activity counts are unavailable.</p>
-              } @else {
-                <p class="small text-secondary mb-0" role="status">Loading agency activity…</p>
               }
             </section>
           </section>

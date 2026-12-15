@@ -141,7 +141,12 @@ async function parseFeed(source: GtfsRtFeedSource): Promise<void> {
     assertAgencySourcesPresent(tripEntities, lookupIndex);
     const goRealtimeAgencies = resolveGoRealtimeAgencies(goRealtime.entries, businessOrganisations);
     postMessage({ type: 'agency-lookup', agenciesById: lookupIndex.agencies,
-      organisationsByAgencyId: businessOrganisations, goRealtimeAgencies });
+      organisationsByAgencyId: businessOrganisations, goRealtimeAgencies,
+      goRealtimeIdentifiers: {
+        sboids: new Set(goRealtime.bySboid.keys()),
+        vdvAgencyIds: new Set(goRealtime.byAgencyId.keys())
+      }
+    });
 
     for (let index = 0; index < tripEntities.length; index += CHUNK_SIZE) {
       const updates = tripEntities.slice(index, index + CHUNK_SIZE)

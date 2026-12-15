@@ -9,7 +9,7 @@ import { APP_URLS } from './config';
 import { MapComponent } from './map/map.component';
 import type { TripPositionUpdate } from './map/trip-position';
 import { resultShapeEdgeIds, type ShapesGraphMappings } from './map/shapes-graph';
-import { BusinessOrganisationDto, FeedMetadataDto, GoRealtimeAgencyDto } from './gtfs-rt/dto';
+import { BusinessOrganisationDto, FeedMetadataDto, GoRealtimeAgencyDto, GoRealtimeIdentifiers } from './gtfs-rt/dto';
 import type { GtfsRtFeedSource } from './gtfs-rt/dto/feed-source.dto';
 import type { GtfsRtStaticMonthlyReportDto } from './gtfs-rt/dto/monthly-report.dto';
 import { StopTimeUpdate, TripUpdate } from './gtfs-rt/models';
@@ -25,12 +25,15 @@ const TIMELINE_LEAD_MINUTES = 60;
 const TIMELINE_START_MINUTES = 3 * 60;
 const TIMELINE_END_MINUTES = 27 * 60;
 const NOW_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+const WITHOUT_REALTIME_AND_STATIC_LABEL = 'Operators with no active GTFS-RT and no GTFS-static entry';
+const NOT_LISTED_IN_GO_REALTIME_LABEL = 'GTFS-RT operators not listed in GO-realtime';
+const STATIC_WITHOUT_REALTIME_SECTION_ID = 'static-without-realtime';
 
-type TripView = 'activity' | 'timeline' | 'map' | 'errors';
+type TripView = 'operators' | 'timeline' | 'map' | 'errors';
 
 const TRIP_VIEW_PATHS: Record<TripView, string> = {
-  activity: '/activity',
-  timeline: '/',
+  operators: '/agency',
+  timeline: '/timeline',
   map: '/map',
   errors: '/'
 };
@@ -66,9 +69,20 @@ interface AgencyActivityRow {
   readonly agencyId: string;
   readonly name: string | undefined;
   readonly linkLabel: string;
+  readonly staticAgencyWithoutRealtime: boolean;
+  readonly missingFromStaticFeed: boolean;
   readonly realtime: number | undefined;
   readonly scheduled: number | undefined;
   readonly coverage: number | undefined;
+  readonly unlistedRealtimeMessages?: number;
+  readonly sboid?: string;
+}
+
+interface GoRealtimeSummaryMetric {
+  readonly id: 'total' | 'withoutRealtime' | 'withoutRealtimeAndStatic' | 'notListedInGoRealtime';
+  readonly label: string;
+  readonly count: number | undefined;
+  readonly tone?: 'warning' | 'danger';
 }
 
 interface AgencyOption {
@@ -131,8 +145,8 @@ export class AppComponent {
   private readonly agencyTrigger = viewChild<ElementRef<HTMLButtonElement>>('agencyTrigger');
   private readonly agencyPicker = viewChild<ElementRef<HTMLDivElement>>('agencyPicker');
   private readonly agencyResults = viewChild<ElementRef<HTMLUListElement>>('agencyResults');
-  private readonly agencyActivityList = viewChild<ElementRef<HTMLUListElement>>('agencyActivityList');
-  protected readonly activityComparison = viewChild(GtfsRtComparisonComponent);
+  private readonly agencyActivityList = viewChild<ElementRef<HTMLDivElement>>('agencyActivityList');
+  protected readonly operatorsComparison = viewChild(GtfsRtComparisonComponent);
   private readonly initialQuery = new URLSearchParams(window.location.search);
   private readonly query = signal(window.location.search);
   private readonly timeOverride = computed(() => {
@@ -158,7 +172,9 @@ export class AppComponent {
     ? formatBuildTime(this.buildInfo.builtAt)
     : undefined;
   protected readonly snapshotLabel = this.feedSource.snapshotLabel;
+  protected readonly isLatestFeed = this.feedSource.url === APP_URLS.gtfsRtFeed;
   protected readonly parseState = signal<ParseState>(emptyParseState('idle'));
+  protected readonly activeView = signal<TripView>(this.viewFromLocation());
   protected readonly metadata = signal<FeedMetadataDto | undefined>(undefined);
   protected readonly feedNow = computed(() => {
     const timestamp = this.metadata()?.timestamp;
@@ -168,10 +184,38 @@ export class AppComponent {
     const now = this.feedNow();
     return now === undefined ? undefined : Math.round((now.getTime() - this.browserNow()) / 60_000);
   });
+  protected readonly roundedFeedTime = computed(() => {
+    const timestamp = this.metadata()?.timestamp;
+    if (timestamp === undefined) {
+      return undefined;
+    }
+    const roundedTimestamp = Math.round(timestamp / 60) * 60;
+    return swissSearchDateTime(roundedTimestamp);
+  });
+  private readonly operatorsFeedTime = computed(() => {
+    if (this.activeView() !== 'operators') {
+      return undefined;
+    }
+    return this.roundedFeedTime();
+  });
+  protected readonly comparisonDay = computed(() => {
+    const feedTime = this.operatorsFeedTime();
+    if (feedTime !== undefined) {
+      return feedTime.day;
+    }
+    return this.metadata()?.feedDay;
+  });
   protected readonly nowTime = signal(this.readNowTime(this.browserNow()));
+  protected readonly comparisonTime = computed(() => {
+    const feedTime = this.operatorsFeedTime();
+    if (feedTime !== undefined) {
+      return feedTime.time;
+    }
+    return this.nowTime();
+  });
   protected readonly comparisonHour = computed(() => {
-    const hour = Number(this.nowTime().slice(0, 2));
-    if (this.timeOverride() !== undefined) {
+    const hour = Number(this.comparisonTime().slice(0, 2));
+    if (this.activeView() === 'operators' || this.timeOverride() !== undefined) {
       return hour;
     }
     const previousHour = (hour + 23) % 24;
@@ -180,8 +224,15 @@ export class AppComponent {
   protected readonly nowTimeDraft = signal(this.nowTime());
   protected readonly nowTimeInvalid = signal(false);
   protected readonly nowDayMinute = computed(() => {
-    const [hours, minutes] = this.nowTime().split(':').map(Number);
+    const [hours, minutes] = this.comparisonTime().split(':').map(Number);
     const minute = hours * 60 + minutes;
+    const feedTime = this.operatorsFeedTime();
+    if (feedTime !== undefined) {
+      if (feedTime.day !== this.metadata()?.feedDay) {
+        return minute + 1_440;
+      }
+      return minute;
+    }
     return minute < TIMELINE_START_MINUTES ? minute + 1_440 : minute;
   });
   protected readonly items = signal<readonly TripUpdate[]>([]);
@@ -193,6 +244,7 @@ export class AppComponent {
   protected readonly selectedAgencyMeasurement = signal<ActivityMeasurement | undefined>(undefined);
   protected readonly showAgencyActivityPercentage = signal(false);
   protected readonly agencyActivitySearch = signal('');
+  protected readonly showGoRealtimeWithoutMessages = signal(false);
   protected readonly snapshotNeighbors = computed(() => {
     const current = this.feedSource.snapshotId;
     let previous: string | undefined;
@@ -222,9 +274,19 @@ export class AppComponent {
   protected readonly staticOnlyTripsByAgency = signal<ReadonlyMap<string, readonly GtfsDayTripTimelineRow[]>>(new Map());
   protected readonly staticOnlyRoutesByRowid = signal<ReadonlyMap<number, RouteJSON>>(new Map());
   protected readonly stopsById = signal<ReadonlyMap<string, StopJSON>>(new Map());
-  private readonly agenciesById = signal<ReadonlyMap<string, AgencyJSON>>(new Map());
+  private readonly agenciesById = signal<ReadonlyMap<string, AgencyJSON> | undefined>(undefined);
   private readonly organisationsByAgencyId = signal<ReadonlyMap<string, BusinessOrganisationDto>>(new Map());
   private readonly goRealtimeAgencies = signal<readonly GoRealtimeAgencyDto[]>([]);
+  private readonly goRealtimeIdentifiers = signal<GoRealtimeIdentifiers | undefined>(undefined);
+  private readonly goRealtimeByAgencyId = computed(() => {
+    const byAgencyId = new Map<string, GoRealtimeAgencyDto>();
+    for (const agency of this.goRealtimeAgencies()) {
+      if (!byAgencyId.has(agency.agencyId)) {
+        byAgencyId.set(agency.agencyId, agency);
+      }
+    }
+    return byAgencyId;
+  });
   protected readonly stopsLookupError = signal<string | undefined>(undefined);
   private readonly shapesGraphMappings = signal<ShapesGraphMappings | undefined>(undefined);
   private readonly scheduledTripsByAgency = signal<ReadonlyMap<string, readonly GtfsDayTripTimelineRow[]>>(new Map());
@@ -249,7 +311,6 @@ export class AppComponent {
   protected readonly groupByRouteShortName = signal(false);
   protected readonly expandedRouteShortNames = signal<ReadonlySet<string>>(new Set());
   protected readonly filtersExpanded = signal(false);
-  protected readonly activeView = signal<TripView>(this.viewFromLocation());
   private readonly timelineViewControlsExpanded = signal(window.matchMedia('(min-width: 768px)').matches);
   private readonly mapViewControlsExpanded = signal(false);
   protected readonly timelineControlsExpanded = computed(() => {
@@ -268,7 +329,7 @@ export class AppComponent {
     return this.activeTripsPreference();
   });
   protected readonly homeHref = this.location.prepareExternalUrl('/');
-  protected readonly activityHref = computed(() => this.location.prepareExternalUrl(TRIP_VIEW_PATHS.activity + this.query()));
+  protected readonly operatorsHref = computed(() => this.location.prepareExternalUrl(TRIP_VIEW_PATHS.operators + this.query()));
   protected readonly timelineHref = computed(() => this.location.prepareExternalUrl(TRIP_VIEW_PATHS.timeline + this.query()));
   protected readonly mapHref = computed(() => this.location.prepareExternalUrl(TRIP_VIEW_PATHS.map + this.query()));
 
@@ -292,7 +353,7 @@ export class AppComponent {
           startDate: feedDay.replaceAll('-', ''), scheduleRelationship: 'SCHEDULED' },
         stopTimeUpdates: [],
         agencyId,
-        agency: this.agenciesById().get(agencyId) ?? example?.dto.agency,
+        agency: this.agenciesById()?.get(agencyId) ?? example?.dto.agency,
         businessOrganisation: this.organisationsByAgencyId().get(agencyId) ?? example?.dto.businessOrganisation,
         route,
         goRealtimeStatus: example?.dto.goRealtimeStatus ?? 'unknown',
@@ -368,6 +429,43 @@ export class AppComponent {
     }
     return total;
   });
+  private readonly unlistedRealtimeByAgency = computed(() => {
+    const measurement = this.selectedAgencyMeasurement();
+    const counts = new Map<string, number>();
+    if (measurement === undefined) {
+      if (this.parseState().status !== 'complete') {
+        return undefined;
+      }
+      for (const item of this.items()) {
+        if (item.dto.goRealtimeStatus === 'not-listed') {
+          const count = counts.get(item.agencyId) ?? 0;
+          counts.set(item.agencyId, count + 1);
+        }
+      }
+      return counts;
+    }
+
+    const identifiers = this.goRealtimeIdentifiers();
+    const month = measurement.day.slice(0, 7);
+    const day = measurement.day.slice(8);
+    const time = measurement.time.replace(':', '');
+    const reportedCounts = this.monthlyActivityReports().get(month)?.gtfs_rt_by_agency?.[day]?.[time];
+    if (identifiers === undefined || reportedCounts === undefined) {
+      return undefined;
+    }
+    const organisations = this.organisationsByAgencyId();
+    for (const [agencyId, count] of Object.entries(reportedCounts)) {
+      if (count <= 0 || agencyId === '' || agencyId === 'n_a' || agencyId === '_no_agency') {
+        continue;
+      }
+      const sboid = organisations.get(agencyId)?.sboid;
+      const isListed = sboid ? identifiers.sboids.has(sboid) : identifiers.vdvAgencyIds.has(agencyId);
+      if (!isListed) {
+        counts.set(agencyId, count);
+      }
+    }
+    return counts;
+  });
   protected readonly agencyActivity = computed(() => {
     const measurement = this.selectedAgencyMeasurement();
     let realtimeByAgency: ReadonlyMap<string, number> | undefined;
@@ -375,10 +473,9 @@ export class AppComponent {
     let reportedRealtimeTotal: number | undefined;
     if (measurement === undefined) {
       realtimeByAgency = this.activeRealtimeMessagesByAgency();
-      if (realtimeByAgency === undefined) {
-        return undefined;
+      if (realtimeByAgency !== undefined) {
+        scheduledByAgency = this.staticActiveTripsByAgency() ?? new Map<string, number>();
       }
-      scheduledByAgency = this.staticActiveTripsByAgency() ?? new Map<string, number>();
     } else {
       const month = measurement.day.slice(0, 7);
       const day = measurement.day.slice(8);
@@ -393,22 +490,34 @@ export class AppComponent {
       if (scheduledCounts !== undefined) {
         scheduledByAgency = new Map(Object.entries(scheduledCounts));
       }
-      if (realtimeByAgency === undefined && scheduledByAgency === undefined) {
-        return undefined;
-      }
     }
 
-    const agencyIds = new Set<string>(realtimeByAgency?.keys());
+    const goRealtimeAgencies = this.goRealtimeByAgencyId();
+    const unlistedRealtimeAgencies = this.unlistedRealtimeByAgency();
+    const hasCounts = realtimeByAgency !== undefined || scheduledByAgency !== undefined;
+    if (!hasCounts && goRealtimeAgencies.size === 0) {
+      return undefined;
+    }
+    const agencyIds = new Set(goRealtimeAgencies.keys());
+    for (const agencyId of realtimeByAgency?.keys() ?? []) {
+      agencyIds.add(agencyId);
+    }
     for (const agencyId of scheduledByAgency?.keys() ?? []) {
+      agencyIds.add(agencyId);
+    }
+    for (const agencyId of unlistedRealtimeAgencies?.keys() ?? []) {
       agencyIds.add(agencyId);
     }
     const agencies = this.agenciesById();
     const organisations = this.organisationsByAgencyId();
     const rows: AgencyActivityRow[] = [];
+    let unknownAgency: AgencyActivityRow | undefined;
     let agencyMaximum = 1;
     let allAgenciesMaximum = 1;
     let totalRealtime = 0;
     let totalScheduled = 0;
+    let goRealtimeWithoutMessages = 0;
+    let goRealtimeWithoutEitherFeed = 0;
     for (const agencyId of agencyIds) {
       let realtime: number | undefined;
       if (realtimeByAgency !== undefined) {
@@ -418,14 +527,36 @@ export class AppComponent {
       if (scheduledByAgency !== undefined) {
         scheduled = scheduledByAgency.get(agencyId) ?? 0;
       }
-      if ((realtime ?? 0) === 0 && (scheduled ?? 0) === 0) {
+      const listedAgency = goRealtimeAgencies.get(agencyId);
+      const unlistedRealtimeMessages = unlistedRealtimeAgencies?.get(agencyId);
+      const hasActivity = (realtime ?? 0) > 0 || (scheduled ?? 0) > 0;
+      if (listedAgency === undefined && unlistedRealtimeMessages === undefined && !hasActivity) {
         continue;
       }
 
       let name: string | undefined;
-      let linkLabel = 'Unknown agency';
+      let linkLabel = 'Unknown operator';
+      const staticAgency = agencies?.get(agencyId);
+      const missingFromStaticFeed = agencyId !== '_no_agency' && agencies !== undefined && staticAgency === undefined;
+      const staticAgencyWithoutRealtime = staticAgency !== undefined && realtime === 0;
+      const organisation = organisations.get(agencyId);
+      if (listedAgency !== undefined && realtime === 0) {
+        goRealtimeWithoutMessages++;
+        if (missingFromStaticFeed) {
+          goRealtimeWithoutEitherFeed++;
+        }
+      }
       if (agencyId !== '_no_agency') {
-        const agencyName = organisations.get(agencyId)?.descriptionDe ?? agencies.get(agencyId)?.agency_name;
+        let agencyName = organisation?.descriptionDe;
+        if (!agencyName) {
+          agencyName = staticAgency?.agency_name;
+        }
+        if (!agencyName) {
+          agencyName = listedAgency?.entry.descriptionEn;
+        }
+        if (!agencyName) {
+          agencyName = listedAgency?.entry.abbreviationEn;
+        }
         linkLabel = agencyId;
         if (agencyName) {
           name = agencyName;
@@ -433,7 +564,15 @@ export class AppComponent {
         }
       }
       const coverage = activityCoverageRatio(realtime, scheduled);
-      rows.push({ agencyId, name, linkLabel, realtime, scheduled, coverage });
+      const row = {
+        agencyId, name, linkLabel, staticAgencyWithoutRealtime, missingFromStaticFeed, realtime, scheduled, coverage,
+        unlistedRealtimeMessages, sboid: organisation?.sboid
+      };
+      if (agencyId === '_no_agency') {
+        unknownAgency = row;
+      } else {
+        rows.push(row);
+      }
       totalRealtime += realtime ?? 0;
       totalScheduled += scheduled ?? 0;
       agencyMaximum = Math.max(agencyMaximum, realtime ?? 0, scheduled ?? 0);
@@ -441,6 +580,12 @@ export class AppComponent {
 
     const showPercentage = this.showAgencyActivityPercentage();
     rows.sort((left, right) => {
+      if (left.missingFromStaticFeed !== right.missingFromStaticFeed) {
+        return left.missingFromStaticFeed ? 1 : -1;
+      }
+      if (left.staticAgencyWithoutRealtime !== right.staticAgencyWithoutRealtime) {
+        return left.staticAgencyWithoutRealtime ? 1 : -1;
+      }
       if (showPercentage) {
         const byCoverage = (right.coverage ?? -1) - (left.coverage ?? -1);
         if (byCoverage !== 0) {
@@ -459,8 +604,16 @@ export class AppComponent {
       }
       return left.agencyId.localeCompare(right.agencyId);
     });
+    if (unknownAgency !== undefined) {
+      const firstSectionDivider = rows.findIndex(row => row.staticAgencyWithoutRealtime || row.missingFromStaticFeed);
+      if (firstSectionDivider === -1) {
+        rows.push(unknownAgency);
+      } else {
+        rows.splice(firstSectionDivider, 0, unknownAgency);
+      }
+    }
     let allAgencies: AgencyActivityRow | undefined;
-    if (rows.length > 0) {
+    if (hasCounts && rows.length > 0) {
       let realtime = reportedRealtimeTotal;
       if (realtime === undefined && realtimeByAgency !== undefined) {
         realtime = totalRealtime;
@@ -470,10 +623,33 @@ export class AppComponent {
         scheduled = totalScheduled;
       }
       const coverage = activityCoverageRatio(realtime, scheduled);
-      allAgencies = { agencyId: '', name: undefined, linkLabel: 'All agencies', realtime, scheduled, coverage };
+      allAgencies = {
+        agencyId: '', name: undefined, linkLabel: 'All operators', staticAgencyWithoutRealtime: false,
+        missingFromStaticFeed: false, realtime, scheduled, coverage
+      };
       allAgenciesMaximum = Math.max(1, realtime ?? 0, scheduled ?? 0);
     }
-    return { rows, agencyMaximum, allAgencies, allAgenciesMaximum };
+    let goRealtimeSummary: readonly GoRealtimeSummaryMetric[] | undefined;
+    if (goRealtimeAgencies.size > 0) {
+      const hasRealtimeCounts = realtimeByAgency !== undefined;
+      const hasBothSources = hasRealtimeCounts && agencies !== undefined;
+      goRealtimeSummary = [
+        { id: 'total', label: 'GO-realtime operators', count: goRealtimeAgencies.size },
+        {
+          id: 'withoutRealtime', label: 'Operators without active GTFS-RT messages',
+          count: hasRealtimeCounts ? goRealtimeWithoutMessages : undefined, tone: 'warning'
+        },
+        {
+          id: 'withoutRealtimeAndStatic', label: WITHOUT_REALTIME_AND_STATIC_LABEL,
+          count: hasBothSources ? goRealtimeWithoutEitherFeed : undefined, tone: 'warning'
+        },
+        {
+          id: 'notListedInGoRealtime', label: NOT_LISTED_IN_GO_REALTIME_LABEL,
+          count: unlistedRealtimeAgencies?.size, tone: 'danger'
+        }
+      ];
+    }
+    return { rows, agencyMaximum, allAgencies, allAgenciesMaximum, hasCounts, goRealtimeSummary };
   });
   protected readonly visibleAgencyActivityRows = computed(() => {
     const activity = this.agencyActivity();
@@ -481,16 +657,114 @@ export class AppComponent {
       return [];
     }
     const search = this.agencyActivitySearch().trim().toLowerCase();
-    if (search === '') {
+    const onlyWithoutMessages = this.showGoRealtimeWithoutMessages();
+    if (search === '' && !onlyWithoutMessages) {
       return activity.rows;
     }
     const organisations = this.organisationsByAgencyId();
+    const goRealtimeAgencies = this.goRealtimeByAgencyId();
     const rows = activity.rows.filter(row => {
+      const listedAgency = goRealtimeAgencies.get(row.agencyId)?.entry;
+      if (onlyWithoutMessages && (listedAgency === undefined || row.realtime !== 0)) {
+        return false;
+      }
+      if (search === '') {
+        return true;
+      }
       const abbreviation = organisations.get(row.agencyId)?.abbreviationDe ?? '';
-      const agencyText = `${row.name ?? ''} ${row.linkLabel} ${row.agencyId} ${abbreviation}`.toLowerCase();
+      const agencyText = [row.name, row.linkLabel, row.agencyId, abbreviation,
+        listedAgency?.descriptionEn, listedAgency?.abbreviationEn].join(' ').toLowerCase();
       return agencyText.includes(search);
     });
     return rows;
+  });
+  protected readonly agencyActivitySections = computed(() => {
+    const activity = {
+      id: 'activity', title: 'Operators with GTFS-RT messages', emphasized: true, rows: [] as AgencyActivityRow[], total: 0
+    };
+    const staticWithoutRealtime = {
+      id: STATIC_WITHOUT_REALTIME_SECTION_ID, title: 'Operators in GTFS-static feed without GTFS-RT messages',
+      emphasized: true, rows: [] as AgencyActivityRow[], total: 0
+    };
+    const withoutRealtimeAndStatic = {
+      id: 'without-realtime-and-static', title: WITHOUT_REALTIME_AND_STATIC_LABEL,
+      emphasized: true, rows: [] as AgencyActivityRow[], total: 0
+    };
+    const notListedInGoRealtime = {
+      id: 'not-listed-in-go-realtime', title: NOT_LISTED_IN_GO_REALTIME_LABEL,
+      emphasized: true, rows: [] as AgencyActivityRow[], total: 0
+    };
+    const missingFromStaticFeed = {
+      id: 'missing-from-static-feed', title: 'Operators absent from the loaded GTFS-static feed',
+      emphasized: false, rows: [] as AgencyActivityRow[], total: 0
+    };
+    const goRealtimeAgencies = this.goRealtimeByAgencyId();
+    const visibleAgencyIds = new Set(this.visibleAgencyActivityRows().map(row => row.agencyId));
+    for (const row of this.agencyActivity()?.rows ?? []) {
+      let section = activity;
+      if (row.unlistedRealtimeMessages !== undefined) {
+        section = notListedInGoRealtime;
+      } else if (row.missingFromStaticFeed) {
+        if (row.realtime === 0 && goRealtimeAgencies.has(row.agencyId)) {
+          section = withoutRealtimeAndStatic;
+        } else {
+          section = missingFromStaticFeed;
+        }
+      } else if (row.staticAgencyWithoutRealtime) {
+        section = staticWithoutRealtime;
+      }
+      section.total++;
+      if (visibleAgencyIds.has(row.agencyId)) {
+        section.rows.push(row);
+      }
+    }
+    if (activity.rows.some(row => row.realtime === undefined || row.realtime <= 0)) {
+      activity.title = '';
+    }
+    const sections = [activity, staticWithoutRealtime, withoutRealtimeAndStatic, notListedInGoRealtime, missingFromStaticFeed];
+    return sections.filter(section => section.rows.length > 0);
+  });
+  protected readonly lastRealtimeOccurrenceByAgency = computed(() => {
+    const occurrences = new Map<string, { day: string; daysAgo: number }>();
+    const measurement = this.selectedAgencyMeasurement();
+    const snapshot = measurement ?? this.roundedFeedTime();
+    if (snapshot === undefined) {
+      return occurrences;
+    }
+
+    const snapshotTime = snapshot.time.replace(':', '');
+    const snapshotDay = Date.parse(`${snapshot.day}T00:00:00Z`);
+    for (const [month, report] of this.monthlyActivityReports()) {
+      for (const [dayOfMonth, snapshots] of Object.entries(report.gtfs_rt_by_agency ?? {})) {
+        const day = `${month}-${dayOfMonth}`;
+        if (day > snapshot.day) {
+          continue;
+        }
+        const dayTimestamp = Date.parse(`${day}T00:00:00Z`);
+        const daysAgo = (snapshotDay - dayTimestamp) / 86_400_000;
+        for (const [time, counts] of Object.entries(snapshots)) {
+          if (day === snapshot.day && time > snapshotTime) {
+            continue;
+          }
+          for (const [agencyId, count] of Object.entries(counts)) {
+            if (count <= 0) {
+              continue;
+            }
+            const previous = occurrences.get(agencyId);
+            if (previous === undefined || previous.day < day) {
+              occurrences.set(agencyId, { day, daysAgo });
+            }
+          }
+        }
+      }
+    }
+
+    if (measurement === undefined) {
+      for (const item of this.items()) {
+        occurrences.set(item.agencyId, { day: snapshot.day, daysAgo: 0 });
+      }
+    }
+    return occurrences;
   });
   protected readonly staticTripFiltered = computed(() => {
     const total = this.staticTripTotal();
@@ -506,7 +780,7 @@ export class AppComponent {
     const agencyName = agencyId
       ? this.timelineItems().find((item) => item.agencyId === agencyId)?.agencyName
         ?? this.organisationsByAgencyId().get(agencyId)?.abbreviationDe
-        ?? this.agenciesById().get(agencyId)?.agency_name ?? agencyId
+        ?? this.agenciesById()?.get(agencyId)?.agency_name ?? agencyId
       : 'All agencies';
     return this.activeTripsOnly() ? `${agencyName} · active` : agencyName;
   });
@@ -524,7 +798,7 @@ export class AppComponent {
     this.timelineStatus() === 'ready' && Boolean(this.agencyFilter()));
 
   private readonly agencyMessageCounts = computed(() => {
-    const applyTripFilters = this.activeView() !== 'activity';
+    const applyTripFilters = this.activeView() !== 'operators';
     const searchTerm = this.searchTerm();
     const routeType = this.routeTypeFilter();
     const relationship = this.relationshipFilter();
@@ -971,9 +1245,10 @@ export class AppComponent {
     this.staticOnlyTripsByAgency.set(new Map());
     this.staticOnlyRoutesByRowid.set(new Map());
     this.stopsById.set(new Map()); this.stopsLookupError.set(undefined);
-    this.agenciesById.set(new Map());
+    this.agenciesById.set(undefined);
     this.organisationsByAgencyId.set(new Map());
     this.goRealtimeAgencies.set([]);
+    this.goRealtimeIdentifiers.set(undefined);
     this.selectedAgencyOptionKey.set(undefined);
     this.shapesGraphMappings.set(undefined);
     this.scheduledTripsByAgency.set(new Map());
@@ -1002,6 +1277,7 @@ export class AppComponent {
           this.agenciesById.set(event.agenciesById);
           this.organisationsByAgencyId.set(event.organisationsByAgencyId);
           this.goRealtimeAgencies.set(event.goRealtimeAgencies);
+          this.goRealtimeIdentifiers.set(event.goRealtimeIdentifiers);
         }
         if (event.type === 'metadata') {
           this.metadata.set(event.metadata);
@@ -1065,7 +1341,7 @@ export class AppComponent {
     this.selectedId.set(item.id);
     if (this.activeView() === 'map') this.mapTripFocusRequest.update(value => value + 1);
   }
-  protected openView(event: MouseEvent, view: 'activity' | 'timeline' | 'map', item?: TripUpdate): void {
+  protected openView(event: MouseEvent, view: 'operators' | 'timeline' | 'map', item?: TripUpdate): void {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
       return;
     }
@@ -1075,7 +1351,7 @@ export class AppComponent {
     }
     this.selectView(view, Boolean(item));
   }
-  protected agencyActivityHref(agencyId: string): string {
+  protected operatorHref(agencyId: string): string {
     const params = new URLSearchParams(this.query());
     if (agencyId === '') {
       params.delete('agency');
@@ -1084,7 +1360,7 @@ export class AppComponent {
       params.set('agency', agencyId);
     }
     const query = params.toString();
-    let path = TRIP_VIEW_PATHS.activity;
+    let path = TRIP_VIEW_PATHS.operators;
     if (query !== '') {
       path = `${path}?${query}`;
     }
@@ -1095,11 +1371,66 @@ export class AppComponent {
     this.agencyActivitySearch.set(query);
     this.agencyActivityList()?.nativeElement.scrollTo({ top: 0 });
   }
+  protected scrollToGoRealtimeSection(metric: GoRealtimeSummaryMetric['id']): void {
+    const goRealtimeAgencies = this.goRealtimeByAgencyId();
+    const matches = (row: AgencyActivityRow): boolean => {
+      if (metric === 'notListedInGoRealtime') {
+        return row.unlistedRealtimeMessages !== undefined;
+      }
+      if (!goRealtimeAgencies.has(row.agencyId)) {
+        return false;
+      }
+      if (metric === 'total') {
+        return true;
+      }
+      if (row.realtime !== 0) {
+        return false;
+      }
+      if (metric === 'withoutRealtimeAndStatic') {
+        return row.missingFromStaticFeed;
+      }
+      return true;
+    };
+
+    const preferStaticSection = metric === 'withoutRealtime'
+      && this.agencyActivity()?.rows.some(row => row.staticAgencyWithoutRealtime && row.unlistedRealtimeMessages === undefined);
+    const findSection = () => {
+      const sections = this.agencyActivitySections();
+      if (preferStaticSection) {
+        return sections.find(candidate => candidate.id === STATIC_WITHOUT_REALTIME_SECTION_ID);
+      }
+      return sections.find(candidate => candidate.rows.some(matches));
+    };
+
+    let section = findSection();
+    if (section === undefined) {
+      this.agencyActivitySearch.set('');
+      this.showGoRealtimeWithoutMessages.set(false);
+      section = findSection();
+    }
+    if (section !== undefined) {
+      const sectionId = `agency-activity-section-${section.id}`;
+      window.requestAnimationFrame(() => {
+        const list = this.agencyActivityList()?.nativeElement;
+        const element = document.getElementById(sectionId);
+        if (element === null) {
+          return;
+        }
+        element.focus({ preventScroll: true });
+        if (list !== undefined && list.scrollHeight > list.clientHeight) {
+          const offset = element.getBoundingClientRect().top - list.getBoundingClientRect().top;
+          list.scrollTo({ top: list.scrollTop + offset });
+        } else {
+          element.scrollIntoView({ block: 'start' });
+        }
+      });
+    }
+  }
   protected clearActivityAgencySelection(rowLink: HTMLAnchorElement): void {
     this.applyAgencyFilter('');
     rowLink.focus({ preventScroll: true });
   }
-  protected openAgencyActivity(event: MouseEvent, agencyId: string): void {
+  protected openOperator(event: MouseEvent, agencyId: string): void {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
       return;
     }
@@ -1139,12 +1470,17 @@ export class AppComponent {
     this.mapTripFocusRequest.set(focusTrip ? 1 : 0);
     this.selectedPosition.set(undefined);
     this.activeView.set(view);
-    if (view === 'timeline') this.positionTimelineAtNow();
+    if (view === 'timeline') {
+      this.positionTimelineAtNow();
+    }
   }
   private viewFromLocation(restoreHistory = false): TripView {
     const path = this.location.path().split('?')[0];
-    if (path === TRIP_VIEW_PATHS.activity) {
-      return 'activity';
+    if (path === TRIP_VIEW_PATHS.operators) {
+      return 'operators';
+    }
+    if (path === TRIP_VIEW_PATHS.timeline) {
+      return 'timeline';
     }
     if (path === TRIP_VIEW_PATHS.map) {
       return 'map';
@@ -1154,7 +1490,7 @@ export class AppComponent {
         return 'errors';
       }
     }
-    return 'timeline';
+    return 'operators';
   }
   private restoreView(): void {
     this.setView(this.viewFromLocation(true));
@@ -1388,7 +1724,7 @@ export class AppComponent {
     const items = this.items();
     const bySboid = items.find((item) => item.dto.businessOrganisation?.sboid === requested);
     const match = bySboid ?? items.find((item) => item.agencyId === requested);
-    let agencyId = match?.agencyId ?? this.agenciesById().get(requested)?.agency_id;
+    let agencyId = match?.agencyId ?? this.agenciesById()?.get(requested)?.agency_id;
     if (agencyId === undefined) {
       const listed = this.goRealtimeAgencies().find(agency => agency.entry.sboid === requested || agency.agencyId === requested);
       agencyId = listed?.agencyId;
