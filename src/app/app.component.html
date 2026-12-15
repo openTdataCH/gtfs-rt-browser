@@ -230,8 +230,8 @@
 
     <ng-template #activityChart>
       <div class="activity-chart-frame text-secondary border-bottom bg-white px-3 py-2">
-        <app-gtfs-rt-comparison [class.activity-fill]="isOperators" [reports]="monthlyActivityReports()" [day]="metadata()!.feedDay"
-          [time]="nowTime()" [comparisonHour]="comparisonHour()" [agencyId]="agencyFilter()" [realtime]="activeRealtimeMessages()"
+        <app-gtfs-rt-comparison [class.activity-fill]="isOperators" [reports]="monthlyActivityReports()" [day]="comparisonDay()!"
+          [time]="comparisonTime()" [comparisonHour]="comparisonHour()" [agencyId]="agencyFilter()" [realtime]="activeRealtimeMessages()"
           [scheduled]="activeStaticTrips()" [selectable]="isOperators"
           [selectedMeasurement]="isOperators ? selectedAgencyMeasurement() : undefined"
           (measurementSelected)="selectedAgencyMeasurement.set($event)" />
@@ -331,15 +331,14 @@
         } @else if (isOperators) {
           <section class="operators-pane flex-grow-1 bg-white" aria-label="Operator activity">
             @let measurement = selectedAgencyMeasurement();
-            @let selectionDay = measurement ? measurement.day : metadata()?.feedDay;
-            @let selectionTime = measurement ? measurement.time : nowTime();
+            @let snapshot = measurement ? measurement : roundedFeedTime();
             @let comparison = operatorsComparison();
             @let neighbors = comparison?.adjacentMeasurements();
-            <div class="operators-selection d-flex align-items-center flex-wrap gap-2 border-bottom" role="group" aria-label="Activity selection">
+            <div class="operators-selection d-flex align-items-center flex-wrap gap-2 border-bottom" role="group" aria-label="Operator snapshot controls">
               <div class="timeline-now-control">
                 <div class="timeline-count timeline-count-static">
-                  <span class="timeline-section-heading">Selection</span>
-                  <strong>{{ selectionDay }} {{ selectionTime }}</strong>
+                  <span class="timeline-section-heading">{{ !measurement && isLatestFeed ? 'Latest' : 'Snapshot' }}</span>
+                  <strong>{{ snapshot?.day }} {{ snapshot?.time }}</strong>
                 </div>
                 <div class="btn-group" role="group" aria-label="Browse activity measurements">
                   <button type="button" class="btn btn-outline-secondary btn-sm timeline-now-step" title="Previous measurement"

@@ -158,7 +158,9 @@ export class AppComponent {
     ? formatBuildTime(this.buildInfo.builtAt)
     : undefined;
   protected readonly snapshotLabel = this.feedSource.snapshotLabel;
+  protected readonly isLatestFeed = this.feedSource.url === APP_URLS.gtfsRtFeed;
   protected readonly parseState = signal<ParseState>(emptyParseState('idle'));
+  protected readonly activeView = signal<TripView>(this.viewFromLocation());
   protected readonly metadata = signal<FeedMetadataDto | undefined>(undefined);
   protected readonly feedNow = computed(() => {
     const timestamp = this.metadata()?.timestamp;
@@ -168,9 +170,37 @@ export class AppComponent {
     const now = this.feedNow();
     return now === undefined ? undefined : Math.round((now.getTime() - this.browserNow()) / 60_000);
   });
+  protected readonly roundedFeedTime = computed(() => {
+    const timestamp = this.metadata()?.timestamp;
+    if (timestamp === undefined) {
+      return undefined;
+    }
+    const roundedTimestamp = Math.round(timestamp / 60) * 60;
+    return swissSearchDateTime(roundedTimestamp);
+  });
+  private readonly operatorsFeedTime = computed(() => {
+    if (this.activeView() !== 'operators') {
+      return undefined;
+    }
+    return this.roundedFeedTime();
+  });
+  protected readonly comparisonDay = computed(() => {
+    const feedTime = this.operatorsFeedTime();
+    if (feedTime !== undefined) {
+      return feedTime.day;
+    }
+    return this.metadata()?.feedDay;
+  });
   protected readonly nowTime = signal(this.readNowTime(this.browserNow()));
+  protected readonly comparisonTime = computed(() => {
+    const feedTime = this.operatorsFeedTime();
+    if (feedTime !== undefined) {
+      return feedTime.time;
+    }
+    return this.nowTime();
+  });
   protected readonly comparisonHour = computed(() => {
-    const hour = Number(this.nowTime().slice(0, 2));
+    const hour = Number(this.comparisonTime().slice(0, 2));
     if (this.timeOverride() !== undefined) {
       return hour;
     }
@@ -180,8 +210,15 @@ export class AppComponent {
   protected readonly nowTimeDraft = signal(this.nowTime());
   protected readonly nowTimeInvalid = signal(false);
   protected readonly nowDayMinute = computed(() => {
-    const [hours, minutes] = this.nowTime().split(':').map(Number);
+    const [hours, minutes] = this.comparisonTime().split(':').map(Number);
     const minute = hours * 60 + minutes;
+    const feedTime = this.operatorsFeedTime();
+    if (feedTime !== undefined) {
+      if (feedTime.day !== this.metadata()?.feedDay) {
+        return minute + 1_440;
+      }
+      return minute;
+    }
     return minute < TIMELINE_START_MINUTES ? minute + 1_440 : minute;
   });
   protected readonly items = signal<readonly TripUpdate[]>([]);
@@ -249,7 +286,6 @@ export class AppComponent {
   protected readonly groupByRouteShortName = signal(false);
   protected readonly expandedRouteShortNames = signal<ReadonlySet<string>>(new Set());
   protected readonly filtersExpanded = signal(false);
-  protected readonly activeView = signal<TripView>(this.viewFromLocation());
   private readonly timelineViewControlsExpanded = signal(window.matchMedia('(min-width: 768px)').matches);
   private readonly mapViewControlsExpanded = signal(false);
   protected readonly timelineControlsExpanded = computed(() => {
@@ -1139,7 +1175,9 @@ export class AppComponent {
     this.mapTripFocusRequest.set(focusTrip ? 1 : 0);
     this.selectedPosition.set(undefined);
     this.activeView.set(view);
-    if (view === 'timeline') this.positionTimelineAtNow();
+    if (view === 'timeline') {
+      this.positionTimelineAtNow();
+    }
   }
   private viewFromLocation(restoreHistory = false): TripView {
     const path = this.location.path().split('?')[0];
