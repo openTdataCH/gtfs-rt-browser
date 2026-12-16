@@ -77,7 +77,7 @@ interface AgencyActivityRow {
 }
 
 interface GoRealtimeSummaryMetric {
-  readonly id: 'total' | 'withoutRealtime' | 'withoutRealtimeAndStatic' | 'notListedInGoRealtime';
+  readonly id: 'total' | 'withoutRealtimeAndStatic' | 'notListedInGoRealtime';
   readonly label: string;
   readonly count: number | undefined;
   readonly tone?: 'warning' | 'danger';
@@ -497,7 +497,6 @@ export class AppComponent {
     let allAgenciesMaximum = 1;
     let totalRealtime = 0;
     let totalScheduled = 0;
-    let goRealtimeWithoutMessages = 0;
     let goRealtimeWithoutEitherFeed = 0;
     for (const agencyId of agencyIds) {
       let realtime: number | undefined;
@@ -520,11 +519,8 @@ export class AppComponent {
       const staticAgency = agencies?.get(agencyId);
       const missingFromStaticFeed = agencyId !== '_no_agency' && agencies !== undefined && staticAgency === undefined;
       const organisation = organisations.get(agencyId);
-      if (listedAgency !== undefined && realtime === 0) {
-        goRealtimeWithoutMessages++;
-        if (missingFromStaticFeed) {
-          goRealtimeWithoutEitherFeed++;
-        }
+      if (listedAgency !== undefined && realtime === 0 && missingFromStaticFeed) {
+        goRealtimeWithoutEitherFeed++;
       }
       if (agencyId !== '_no_agency') {
         let agencyName = organisation?.descriptionDe;
@@ -595,10 +591,6 @@ export class AppComponent {
       const hasBothSources = hasRealtimeCounts && agencies !== undefined;
       goRealtimeSummary = [
         { id: 'total', label: 'GO-realtime operators', count: goRealtimeAgencies.size },
-        {
-          id: 'withoutRealtime', label: 'without GTFS-RT',
-          count: hasRealtimeCounts ? goRealtimeWithoutMessages : undefined, tone: 'warning'
-        },
         {
           id: 'withoutRealtimeAndStatic', label: 'without GTFS-RT / GTFS-s',
           count: hasBothSources ? goRealtimeWithoutEitherFeed : undefined, tone: 'warning'
@@ -1381,10 +1373,7 @@ export class AppComponent {
       if (row.realtime !== 0) {
         return false;
       }
-      if (metric === 'withoutRealtimeAndStatic') {
-        return row.missingFromStaticFeed;
-      }
-      return true;
+      return row.missingFromStaticFeed;
     };
 
     const findSection = () => {
