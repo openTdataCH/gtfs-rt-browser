@@ -183,11 +183,10 @@
 
     <ng-template #agencyActivityRow let-row let-countMaximum="countMaximum" let-index="index">
       @let showPercentage = showAgencyActivityPercentage();
-      @let coverage = row.coverage | percent:'1.0-0';
+      @let coverage = row.coverage | percent:'1.0-1';
       @let realtime = row.realtime | number;
       @let scheduled = row.scheduled | number;
       @let isSelected = row.agencyId === agencyFilter();
-      @let realtimeWidth = showPercentage ? (row.coverage ?? 0) * 100 : (row.realtime ?? 0) / countMaximum * 100;
       @let labelId = 'agency-activity-label-' + index;
       @let countsId = 'agency-activity-counts-' + index;
       <a #agencyActivityLink class="agency-activity-row text-reset text-decoration-none" [class.selected]="isSelected"
@@ -222,20 +221,28 @@
         </span>
         <div class="agency-activity-measure">
           <div class="agency-activity-track" aria-hidden="true">
-            @if (!showPercentage) {
-              <div class="agency-activity-bar agency-activity-scheduled" [style.width.%]="(row.scheduled ?? 0) / countMaximum * 100"></div>
-            }
-            <div class="agency-activity-bar agency-activity-realtime" [style.width.%]="realtimeWidth">
-              @if (!showPercentage) {
-                @if (row.scheduled && row.realtime !== undefined && row.realtime > row.scheduled) {
-                  <span class="agency-activity-scheduled-marker" [style.inset-inline-start.%]="row.scheduled / row.realtime * 100"></span>
-                }
+            @if (showPercentage) {
+              @if (row.coverage !== undefined) {
+                <div class="agency-activity-bar agency-activity-realtime" [style.width.%]="row.coverage * 100">
+                  <span class="agency-activity-coverage">{{ coverage }}</span>
+                </div>
               }
-              <span class="agency-activity-coverage">{{ coverage ?? '—' }}</span>
-            </div>
+            } @else {
+              @let scheduledWidth = activityCountWidth(row.scheduled, countMaximum);
+              <div class="agency-activity-bar agency-activity-scheduled" [style.width.%]="scheduledWidth"></div>
+              <div class="agency-activity-bar agency-activity-realtime" [style.width.%]="activityCountWidth(row.realtime, countMaximum)"></div>
+              @if (row.scheduled && row.realtime !== undefined && row.realtime > row.scheduled) {
+                <span class="agency-activity-scheduled-marker" [style.inset-inline-start.%]="scheduledWidth"></span>
+              }
+            }
           </div>
           <span aria-hidden="true">{{ realtime ?? '—' }} / {{ scheduled ?? '—' }}</span>
-          <span class="visually-hidden" [id]="countsId">Active GTFS-RT messages: {{ realtime ?? 'unavailable' }}. Active GTFS-S trips: {{ scheduled ?? 'unavailable' }}. Coverage: {{ coverage ?? 'unavailable' }}.</span>
+          <span class="visually-hidden" [id]="countsId">
+            Active GTFS-RT messages: {{ realtime ?? 'unavailable' }}. Active GTFS-S trips: {{ scheduled ?? 'unavailable' }}.
+            @if (showPercentage) {
+              Coverage: {{ coverage ?? 'unavailable' }}.
+            }
+          </span>
         </div>
       </a>
       @if (row.agencyId !== '') {
@@ -403,7 +410,7 @@
               @let activityRowCount = activity ? activity.rows.length : 0;
               @let hasActivityRows = activityRowCount > 0;
               @let visibleRows = visibleAgencyActivityRows();
-              @let hasAgencyActivityFilter = agencyActivitySearch().trim() !== '' || showGoRealtimeWithoutMessages();
+              @let hasAgencyActivityFilter = agencyActivitySearch().trim() !== '' || showGoRealtimeWithoutMessages() || hideFullAgencyCoverage();
               @let showPercentage = showAgencyActivityPercentage();
               <div class="d-flex align-items-end flex-wrap flex-shrink-0 gap-3 mb-2">
                 <div class="agency-activity-filter d-flex flex-column gap-1">
@@ -439,27 +446,22 @@
               }
               @if (activity) {
                 @if (hasActivityRows) {
-                  <div class="d-flex flex-wrap flex-shrink-0 align-items-center gap-2 small text-secondary mb-2">
-                    <div class="agency-activity-legend" aria-hidden="true">
-                      @if (showPercentage) {
-                        <span><span class="agency-activity-swatch agency-activity-realtime"></span> GTFS-RT coverage (0–100%)</span>
-                      } @else {
-                        <span><span class="agency-activity-swatch agency-activity-realtime"></span> Active GTFS-RT messages</span>
-                        <span><span class="agency-activity-swatch agency-activity-scheduled"></span> Active GTFS-S trips</span>
-                      }
-                    </div>
-                    <div class="d-flex flex-wrap align-items-center gap-3 ms-auto">
-                      <label class="d-inline-flex align-items-center gap-2">
-                        <input #goRealtimeWithoutMessages type="checkbox" class="form-check-input mt-0" aria-controls="activity-agency-list"
-                          [checked]="showGoRealtimeWithoutMessages()" (change)="showGoRealtimeWithoutMessages.set(goRealtimeWithoutMessages.checked)">
-                        <span>GO-realtime operators with no GTFS-RT</span>
-                      </label>
-                      <label class="d-inline-flex align-items-center gap-2">
-                        <input #agencyPercentage type="checkbox" class="form-check-input mt-0"
-                          [checked]="showPercentage" (change)="showAgencyActivityPercentage.set(agencyPercentage.checked)">
-                        <span>Coverage %</span>
-                      </label>
-                    </div>
+                  <div class="d-flex flex-wrap flex-shrink-0 align-items-center justify-content-end gap-3 small text-secondary mb-2">
+                    <label class="d-inline-flex align-items-center gap-2">
+                      <input #goRealtimeWithoutMessages type="checkbox" class="form-check-input mt-0" aria-controls="activity-agency-list"
+                        [checked]="showGoRealtimeWithoutMessages()" (change)="showGoRealtimeWithoutMessages.set(goRealtimeWithoutMessages.checked)">
+                      <span>GO-realtime operators with no GTFS-RT</span>
+                    </label>
+                    <label class="d-inline-flex align-items-center gap-2">
+                      <input #hideFullCoverage type="checkbox" class="form-check-input mt-0" aria-controls="activity-agency-list"
+                        [checked]="hideFullAgencyCoverage()" (change)="hideFullAgencyCoverage.set(hideFullCoverage.checked)">
+                      <span>Hide 100% coverage</span>
+                    </label>
+                    <label class="d-inline-flex align-items-center gap-2">
+                      <input #agencyPercentage type="checkbox" class="form-check-input mt-0"
+                        [checked]="showPercentage" (change)="showAgencyActivityPercentage.set(agencyPercentage.checked)">
+                      <span>Coverage %</span>
+                    </label>
                   </div>
                   <div #agencyActivityList id="activity-agency-list" class="agency-activity-list">
                     @for (section of agencyActivitySections(); track section.id) {
@@ -491,6 +493,15 @@
                   @if (visibleRows.length === 0) {
                     <p class="small text-secondary my-2">No matching operators.</p>
                   }
+                  <div class="agency-activity-legend flex-shrink-0 small text-secondary mt-auto pt-2" aria-hidden="true">
+                    @if (showPercentage) {
+                      <span><span class="agency-activity-swatch agency-activity-realtime"></span> Active GTFS-RT messages / active GTFS-S trips</span>
+                    } @else {
+                      <span><span class="agency-activity-swatch agency-activity-realtime"></span> Active GTFS-RT messages</span>
+                      <span><span class="agency-activity-swatch agency-activity-scheduled"></span> Active GTFS-S trips</span>
+                      <span>Square-root scale</span>
+                    }
+                  </div>
                 } @else {
                   <p class="small text-secondary mb-0" role="status">No active messages or scheduled trips at this time.</p>
                 }

@@ -245,6 +245,7 @@ export class AppComponent {
   protected readonly showAgencyActivityPercentage = signal(false);
   protected readonly agencyActivitySearch = signal('');
   protected readonly showGoRealtimeWithoutMessages = signal(false);
+  protected readonly hideFullAgencyCoverage = signal(false);
   protected readonly snapshotNeighbors = computed(() => {
     const current = this.feedSource.snapshotId;
     let previous: string | undefined;
@@ -389,11 +390,7 @@ export class AppComponent {
       const count = countsByAgency.get(agencyId) ?? 0;
       return count;
     }
-    let total = 0;
-    for (const count of countsByAgency.values()) {
-      total += count;
-    }
-    return total;
+    return sumAgencyCounts(countsByAgency);
   });
   protected readonly staticTripTotal = computed(() => {
     const countsByAgency = this.staticTripCountsByAgency();
@@ -403,16 +400,7 @@ export class AppComponent {
   protected readonly staticActiveTripsByAgency = computed(() => {
     const timeRangesByAgency = this.staticTripTimeRangesByAgency();
     if (!timeRangesByAgency.size) return undefined;
-    const now = this.nowDayMinute();
-    const activeByAgency = new Map<string, number>();
-    for (const [agencyId, timeRanges] of timeRangesByAgency) {
-      let active = 0;
-      for (let index = 0; index < timeRanges.length; index += 2) {
-        if (timeRanges[index] <= now && now <= timeRanges[index + 1]) active++;
-      }
-      activeByAgency.set(agencyId, active);
-    }
-    return activeByAgency;
+    return activeTripCountsAt(timeRangesByAgency, this.nowDayMinute());
   });
   protected readonly activeStaticTrips = computed(() => {
     const activeByAgency = this.staticActiveTripsByAgency();
@@ -423,11 +411,7 @@ export class AppComponent {
     if (agencyId !== '') {
       return activeByAgency.get(agencyId) ?? 0;
     }
-    let total = 0;
-    for (const count of activeByAgency.values()) {
-      total += count;
-    }
-    return total;
+    return sumAgencyCounts(activeByAgency);
   });
   private readonly unlistedRealtimeByAgency = computed(() => {
     const measurement = this.selectedAgencyMeasurement();
@@ -578,19 +562,12 @@ export class AppComponent {
       agencyMaximum = Math.max(agencyMaximum, realtime ?? 0, scheduled ?? 0);
     }
 
-    const showPercentage = this.showAgencyActivityPercentage();
     rows.sort((left, right) => {
       if (left.missingFromStaticFeed !== right.missingFromStaticFeed) {
         return left.missingFromStaticFeed ? 1 : -1;
       }
       if (left.staticAgencyWithoutRealtime !== right.staticAgencyWithoutRealtime) {
         return left.staticAgencyWithoutRealtime ? 1 : -1;
-      }
-      if (showPercentage) {
-        const byCoverage = (right.coverage ?? -1) - (left.coverage ?? -1);
-        if (byCoverage !== 0) {
-          return byCoverage;
-        }
       }
       const byScheduled = (right.scheduled ?? 0) - (left.scheduled ?? 0);
       if (byScheduled !== 0) {
@@ -614,9 +591,12 @@ export class AppComponent {
     }
     let allAgencies: AgencyActivityRow | undefined;
     if (hasCounts && rows.length > 0) {
-      let realtime = reportedRealtimeTotal;
-      if (realtime === undefined && realtimeByAgency !== undefined) {
+      let realtime: number | undefined;
+      if (realtimeByAgency !== undefined) {
         realtime = totalRealtime;
+      }
+      if (!this.showAgencyActivityPercentage()) {
+        realtime = reportedRealtimeTotal ?? realtime;
       }
       let scheduled: number | undefined;
       if (scheduledByAgency !== undefined) {
@@ -636,21 +616,24 @@ export class AppComponent {
       goRealtimeSummary = [
         { id: 'total', label: 'GO-realtime operators', count: goRealtimeAgencies.size },
         {
-          id: 'withoutRealtime', label: 'Operators without active GTFS-RT messages',
+          id: 'withoutRealtime', label: 'without GTFS-RT',
           count: hasRealtimeCounts ? goRealtimeWithoutMessages : undefined, tone: 'warning'
         },
         {
-          id: 'withoutRealtimeAndStatic', label: WITHOUT_REALTIME_AND_STATIC_LABEL,
+          id: 'withoutRealtimeAndStatic', label: 'without GTFS-RT / GTFS-s',
           count: hasBothSources ? goRealtimeWithoutEitherFeed : undefined, tone: 'warning'
         },
         {
-          id: 'notListedInGoRealtime', label: NOT_LISTED_IN_GO_REALTIME_LABEL,
+          id: 'notListedInGoRealtime', label: 'Not listed in go-realtime',
           count: unlistedRealtimeAgencies?.size, tone: 'danger'
         }
       ];
     }
     return { rows, agencyMaximum, allAgencies, allAgenciesMaximum, hasCounts, goRealtimeSummary };
   });
+  protected activityCountWidth(count: number | undefined, maximum: number): number {
+    return Math.sqrt((count ?? 0) / maximum) * 100;
+  }
   protected readonly visibleAgencyActivityRows = computed(() => {
     const activity = this.agencyActivity();
     if (activity === undefined) {
@@ -658,12 +641,16 @@ export class AppComponent {
     }
     const search = this.agencyActivitySearch().trim().toLowerCase();
     const onlyWithoutMessages = this.showGoRealtimeWithoutMessages();
-    if (search === '' && !onlyWithoutMessages) {
+    const hideFullCoverage = this.hideFullAgencyCoverage();
+    if (search === '' && !onlyWithoutMessages && !hideFullCoverage) {
       return activity.rows;
     }
     const organisations = this.organisationsByAgencyId();
     const goRealtimeAgencies = this.goRealtimeByAgencyId();
     const rows = activity.rows.filter(row => {
+      if (hideFullCoverage && row.coverage === 1) {
+        return false;
+      }
       const listedAgency = goRealtimeAgencies.get(row.agencyId)?.entry;
       if (onlyWithoutMessages && (listedAgency === undefined || row.realtime !== 0)) {
         return false;
@@ -1406,6 +1393,7 @@ export class AppComponent {
     if (section === undefined) {
       this.agencyActivitySearch.set('');
       this.showGoRealtimeWithoutMessages.set(false);
+      this.hideFullAgencyCoverage.set(false);
       section = findSection();
     }
     if (section !== undefined) {
@@ -1933,6 +1921,30 @@ export class AppComponent {
       }
     }
   }
+}
+
+function activeTripCountsAt(
+  timeRangesByAgency: ReadonlyMap<string, readonly number[]>, minute: number
+): ReadonlyMap<string, number> {
+  const activeByAgency = new Map<string, number>();
+  for (const [agencyId, timeRanges] of timeRangesByAgency) {
+    let active = 0;
+    for (let index = 0; index < timeRanges.length; index += 2) {
+      if (timeRanges[index] <= minute && minute <= timeRanges[index + 1]) {
+        active++;
+      }
+    }
+    activeByAgency.set(agencyId, active);
+  }
+  return activeByAgency;
+}
+
+function sumAgencyCounts(countsByAgency: ReadonlyMap<string, number>): number {
+  let total = 0;
+  for (const count of countsByAgency.values()) {
+    total += count;
+  }
+  return total;
 }
 
 interface ParsedStaticStopTime {

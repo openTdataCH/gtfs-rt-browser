@@ -67,7 +67,6 @@
 .activity-stack { position: relative; width: calc(100% - 1px); }
 .activity-dimmed { opacity: .25; }
 .activity-bar { position: absolute; inset: auto 0 0; min-height: 1px; border-radius: .12rem .12rem 0 0; }
-.activity-coverage-bar { min-height: 0; }
 .activity-static-marker { position: absolute; inset-inline: 0; height: 0; border-top: 1px solid #343a40; box-shadow: 0 -1px #fff; }
 .activity-time-row th { padding-block: .25rem; vertical-align: top; }
 .activity-day-tick { border-inline-start: 1px solid #c1cfde; }
