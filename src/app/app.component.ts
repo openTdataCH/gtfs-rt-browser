@@ -1177,6 +1177,18 @@ export class AppComponent {
         }
       }
     });
+    afterRenderEffect({
+      mixedReadWrite: () => {
+        if (this.agencyFilter() === '') {
+          return;
+        }
+        this.agencyActivitySections();
+        const list = this.agencyActivityList()?.nativeElement;
+        if (list !== undefined) {
+          this.revealSelectedAgencyActivityRow(list);
+        }
+      }
+    });
     effect(() => {
       const item = this.selected();
       const gtfsDay = this.metadata()?.feedVersion;
@@ -1357,6 +1369,31 @@ export class AppComponent {
   protected filterAgencyActivity(query: string): void {
     this.agencyActivitySearch.set(query);
     this.agencyActivityList()?.nativeElement.scrollTo({ top: 0 });
+  }
+  private revealSelectedAgencyActivityRow(list: HTMLDivElement): void {
+    const row = list.querySelector<HTMLElement>('.agency-activity-row[aria-current="true"]');
+    if (row === null) {
+      return;
+    }
+    let scroller: HTMLElement | null = list;
+    if (window.getComputedStyle(list).overflowY !== 'auto') {
+      scroller = list.closest<HTMLElement>('.operators-pane');
+    }
+    if (scroller === null) {
+      return;
+    }
+
+    const rowBounds = row.getBoundingClientRect();
+    const viewport = scroller.getBoundingClientRect();
+    const section = row.closest('[id^="agency-activity-section-"]');
+    const heading = section?.querySelector('.agency-activity-heading');
+    const headingHeight = heading?.getBoundingClientRect().height ?? 0;
+    if (rowBounds.top >= viewport.top + headingHeight && rowBounds.bottom <= viewport.bottom) {
+      return;
+    }
+
+    const offset = rowBounds.top - viewport.top - (viewport.height - rowBounds.height) / 2;
+    scroller.scrollTo({ top: scroller.scrollTop + offset });
   }
   protected scrollToGoRealtimeSection(metric: GoRealtimeSummaryMetric['id']): void {
     const goRealtimeAgencies = this.goRealtimeByAgencyId();
