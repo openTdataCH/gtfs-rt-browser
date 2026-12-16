@@ -181,7 +181,7 @@
       </div>
     </ng-template>
 
-    <ng-template #agencyActivityRow let-row let-countMaximum="countMaximum" let-index="index">
+    <ng-template #agencyActivityRow let-row let-countMaximum="countMaximum" let-index="index" let-showCountPlaceholder="showCountPlaceholder">
       @let showPercentage = showAgencyActivityPercentage();
       @let coverage = row.coverage | percent:'1.0-1';
       @let realtime = row.realtime | number;
@@ -236,7 +236,11 @@
               }
             }
           </div>
-          <span aria-hidden="true">{{ realtime ?? '—' }} / {{ scheduled ?? '—' }}</span>
+          @if (showCountPlaceholder) {
+            <span aria-hidden="true">— / —</span>
+          } @else {
+            <span aria-hidden="true">{{ realtime ?? '—' }} / {{ scheduled ?? '—' }}</span>
+          }
           <span class="visually-hidden" [id]="countsId">
             Active GTFS-RT messages: {{ realtime ?? 'unavailable' }}. Active GTFS-S trips: {{ scheduled ?? 'unavailable' }}.
             @if (showPercentage) {
@@ -414,17 +418,17 @@
               @let showPercentage = showAgencyActivityPercentage();
               <div class="d-flex align-items-end flex-wrap flex-shrink-0 gap-3 mb-2">
                 <div class="agency-activity-filter d-flex flex-column gap-1">
-                  <div class="d-flex flex-wrap align-items-baseline justify-content-between gap-1">
-                    <label for="activity-agency-search" class="timeline-section-heading">Filter by Operator</label>
-                    @if (hasActivityRows) {
-                      <span class="small text-secondary" role="status">
-                        {{ visibleRows.length | number }} / {{ activityRowCount | number }} {{ activityRowCount === 1 ? 'operator' : 'operators' }}
-                      </span>
-                    }
+                  @if (hasActivityRows) {
+                    <span class="small text-secondary" role="status">
+                      {{ visibleRows.length | number }} / {{ activityRowCount | number }} {{ activityRowCount === 1 ? 'operator' : 'operators' }}
+                    </span>
+                  }
+                  <div class="input-group input-group-sm flex-nowrap">
+                    <label for="activity-agency-search" class="input-group-text">Filter<span class="visually-hidden"> by operator</span></label>
+                    <input #agencyActivitySearchInput id="activity-agency-search" type="search" class="form-control"
+                      placeholder="Name, abbreviation or ID" [attr.aria-controls]="hasActivityRows ? 'activity-agency-list' : null"
+                      [value]="agencyActivitySearch()" (input)="filterAgencyActivity(agencyActivitySearchInput.value)">
                   </div>
-                  <input #agencyActivitySearchInput id="activity-agency-search" type="search" class="form-control form-control-sm"
-                    placeholder="Name, abbreviation or ID" [attr.aria-controls]="hasActivityRows ? 'activity-agency-list' : null"
-                    [value]="agencyActivitySearch()" (input)="filterAgencyActivity(agencyActivitySearchInput.value)">
                 </div>
                 @if (activity) {
                   @if (activity.allAgencies; as allAgencies) {
@@ -465,6 +469,7 @@
                   </div>
                   <div #agencyActivityList id="activity-agency-list" class="agency-activity-list">
                     @for (section of agencyActivitySections(); track section.id) {
+                      @let replaceZeroCounts = section.id === 'without-realtime-and-static';
                       <div [id]="'agency-activity-section-' + section.id" tabindex="-1">
                         @if (section.title) {
                           <h2 class="agency-activity-heading position-sticky top-0 z-1 border-top bg-body-tertiary px-2 py-2 small mb-0"
@@ -481,9 +486,10 @@
                         }
                         <ul class="list-unstyled mb-0" role="list">
                           @for (row of section.rows; track row.agencyId) {
+                            @let showCountPlaceholder = replaceZeroCounts && row.realtime === 0 && row.scheduled === 0;
                             <li class="position-relative">
                               <ng-container [ngTemplateOutlet]="agencyActivityRow"
-                                [ngTemplateOutletContext]="{ $implicit: row, countMaximum: activity.agencyMaximum, index: section.id + '-' + $index }" />
+                                [ngTemplateOutletContext]="{ $implicit: row, countMaximum: activity.agencyMaximum, index: section.id + '-' + $index, showCountPlaceholder }" />
                             </li>
                           }
                         </ul>
@@ -852,7 +858,7 @@
   </main>
   <footer class="app-footer d-flex align-items-center justify-content-between flex-wrap gap-2 px-4 py-2 small">
     <div class="d-flex align-items-center flex-wrap gap-1">
-      <span>GTFS-RT Browser</span>
+      <span>GTFS-RT Monitor</span>
       <span aria-hidden="true">·</span>
       <a class="link-light" href="https://opentransportdata.swiss/en/cookbook/realtime-prediction-cookbook/gtfs-rt/"
         target="_blank" rel="noopener noreferrer">GTFS-RT cookbook</a>
