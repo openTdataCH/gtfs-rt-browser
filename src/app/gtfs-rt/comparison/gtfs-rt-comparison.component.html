@@ -5,7 +5,7 @@
 <figure class="activity" [attr.aria-label]="percentage ? 'GTFS-RT coverage by hour' : 'Active messages and trips by hour'">
   <figcaption class="activity-legend">
     @if (percentage) {
-      <span><span class="activity-swatch realtime" aria-hidden="true"></span> GTFS-RT coverage</span>
+      <span><span class="activity-swatch realtime" aria-hidden="true"></span> Active GTFS-RT messages / active GTFS-S trips</span>
     } @else {
       <span><span class="activity-swatch realtime" aria-hidden="true"></span> Active GTFS-RT messages</span>
       <span><span class="activity-swatch scheduled" aria-hidden="true"></span> Active GTFS-S trips</span>
@@ -64,7 +64,7 @@
                 <div class="activity-stack" [class.activity-dimmed]="stack.dimmed">
                   @if (percentage) {
                     @if (stack.coverageHeight !== undefined) {
-                      <span class="activity-bar activity-coverage-bar realtime" [style.height.%]="stack.coverageHeight"></span>
+                      <span class="activity-bar realtime" [style.height.%]="stack.coverageHeight"></span>
                     }
                   } @else {
                     @if (stack.point.scheduled !== undefined) {

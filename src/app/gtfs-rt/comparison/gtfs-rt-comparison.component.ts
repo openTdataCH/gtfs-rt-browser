@@ -10,6 +10,7 @@ export interface ActivityMeasurement {
 interface ActivityPoint extends ActivityMeasurement {
   readonly realtime: number | undefined;
   readonly scheduled: number | undefined;
+  readonly coverageRealtime: number | undefined;
   readonly isNow: boolean;
   readonly showHourLabel: boolean;
 }
@@ -81,8 +82,9 @@ export class GtfsRtComparisonComponent {
       }
     }
 
+    const realtime = this.realtime();
     points.splice(index, replaceCount, {
-      day, time, realtime: this.realtime(), scheduled: this.scheduled(), isNow: true, showHourLabel: true
+      day, time, realtime, scheduled: this.scheduled(), coverageRealtime: realtime, isNow: true, showHourLabel: true
     });
     return points;
   });
@@ -135,6 +137,7 @@ export class GtfsRtComparisonComponent {
     const addDayGaps = !this.showAllHours();
     const highlightedTime = this.highlightHour() ? this.comparisonHourLabel() : undefined;
     const interactive = this.selectable();
+    const percentage = this.showPercentage();
     const selection = this.selectedMeasurement();
     const points = this.points();
     let selectedPoint = points.find(point => point.isNow);
@@ -171,7 +174,7 @@ export class GtfsRtComparisonComponent {
 
       let coverage = '—';
       let coverageHeight: number | undefined;
-      const ratio = activityCoverageRatio(point.realtime, point.scheduled);
+      const ratio = activityCoverageRatio(point.coverageRealtime, point.scheduled);
       if (ratio !== undefined) {
         coverage = this.percentFormat.format(ratio);
         coverageHeight = ratio * 100;
@@ -183,7 +186,10 @@ export class GtfsRtComparisonComponent {
         dimmed = point.time !== highlightedTime;
       }
 
-      const realtimeLabel = this.countLabel(point.realtime);
+      let realtimeLabel = this.countLabel(point.realtime);
+      if (percentage) {
+        realtimeLabel = this.countLabel(point.coverageRealtime);
+      }
       const scheduledLabel = this.countLabel(point.scheduled);
       let heading = `${point.day} ${point.time}`;
       if (point.isNow) {
@@ -396,12 +402,10 @@ function reportMonthPoints(
       const hourLabel = String(hour).padStart(2, '0');
       const snapshotKey = `${hourLabel}00`;
       const snapshot = snapshots[snapshotKey];
-      const realtimeByAgency = realtimeSnapshots?.[snapshotKey];
-      let realtime = snapshot?.total_active_rows_no;
-      if (agencyId !== '') {
-        realtime = countTrips(realtimeByAgency, agencyId);
-      } else if (realtime === undefined) {
-        realtime = countTrips(realtimeByAgency, agencyId);
+      const coverageRealtime = countTrips(realtimeSnapshots?.[snapshotKey], agencyId);
+      let realtime = coverageRealtime;
+      if (agencyId === '') {
+        realtime = snapshot?.total_active_rows_no ?? coverageRealtime;
       }
 
       points.push({
@@ -409,6 +413,7 @@ function reportMonthPoints(
         time: `${hourLabel}:00`,
         realtime,
         scheduled: countTrips(staticSnapshots?.[snapshotKey], agencyId),
+        coverageRealtime,
         isNow: false,
         showHourLabel: [6, 12, 18].includes(hour)
       });
