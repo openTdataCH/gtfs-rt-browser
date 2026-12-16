@@ -181,7 +181,7 @@
       </div>
     </ng-template>
 
-    <ng-template #agencyActivityRow let-row let-countMaximum="countMaximum" let-index="index">
+    <ng-template #agencyActivityRow let-row let-countMaximum="countMaximum" let-index="index" let-showCountPlaceholder="showCountPlaceholder">
       @let showPercentage = showAgencyActivityPercentage();
       @let coverage = row.coverage | percent:'1.0-1';
       @let realtime = row.realtime | number;
@@ -236,7 +236,11 @@
               }
             }
           </div>
-          <span aria-hidden="true">{{ realtime ?? '—' }} / {{ scheduled ?? '—' }}</span>
+          @if (showCountPlaceholder) {
+            <span aria-hidden="true">— / —</span>
+          } @else {
+            <span aria-hidden="true">{{ realtime ?? '—' }} / {{ scheduled ?? '—' }}</span>
+          }
           <span class="visually-hidden" [id]="countsId">
             Active GTFS-RT messages: {{ realtime ?? 'unavailable' }}. Active GTFS-S trips: {{ scheduled ?? 'unavailable' }}.
             @if (showPercentage) {
@@ -465,6 +469,7 @@
                   </div>
                   <div #agencyActivityList id="activity-agency-list" class="agency-activity-list">
                     @for (section of agencyActivitySections(); track section.id) {
+                      @let replaceZeroCounts = ['activity', 'static-without-realtime', 'without-realtime-and-static'].includes(section.id);
                       <div [id]="'agency-activity-section-' + section.id" tabindex="-1">
                         @if (section.title) {
                           <h2 class="agency-activity-heading position-sticky top-0 z-1 border-top bg-body-tertiary px-2 py-2 small mb-0"
@@ -481,9 +486,10 @@
                         }
                         <ul class="list-unstyled mb-0" role="list">
                           @for (row of section.rows; track row.agencyId) {
+                            @let showCountPlaceholder = replaceZeroCounts && row.realtime === 0 && row.scheduled === 0;
                             <li class="position-relative">
                               <ng-container [ngTemplateOutlet]="agencyActivityRow"
-                                [ngTemplateOutletContext]="{ $implicit: row, countMaximum: activity.agencyMaximum, index: section.id + '-' + $index }" />
+                                [ngTemplateOutletContext]="{ $implicit: row, countMaximum: activity.agencyMaximum, index: section.id + '-' + $index, showCountPlaceholder }" />
                             </li>
                           }
                         </ul>
