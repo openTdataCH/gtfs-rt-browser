@@ -410,7 +410,7 @@
               @let activityRowCount = activity ? activity.rows.length : 0;
               @let hasActivityRows = activityRowCount > 0;
               @let visibleRows = visibleAgencyActivityRows();
-              @let hasAgencyActivityFilter = agencyActivitySearch().trim() !== '' || showGoRealtimeWithoutMessages();
+              @let hasAgencyActivityFilter = agencyActivitySearch().trim() !== '' || showGoRealtimeWithoutMessages() || hideFullAgencyCoverage();
               @let showPercentage = showAgencyActivityPercentage();
               <div class="d-flex align-items-end flex-wrap flex-shrink-0 gap-3 mb-2">
                 <div class="agency-activity-filter d-flex flex-column gap-1">
@@ -451,6 +451,11 @@
                       <input #goRealtimeWithoutMessages type="checkbox" class="form-check-input mt-0" aria-controls="activity-agency-list"
                         [checked]="showGoRealtimeWithoutMessages()" (change)="showGoRealtimeWithoutMessages.set(goRealtimeWithoutMessages.checked)">
                       <span>GO-realtime operators with no GTFS-RT</span>
+                    </label>
+                    <label class="d-inline-flex align-items-center gap-2">
+                      <input #hideFullCoverage type="checkbox" class="form-check-input mt-0" aria-controls="activity-agency-list"
+                        [checked]="hideFullAgencyCoverage()" (change)="hideFullAgencyCoverage.set(hideFullCoverage.checked)">
+                      <span>Hide 100% coverage</span>
                     </label>
                     <label class="d-inline-flex align-items-center gap-2">
                       <input #agencyPercentage type="checkbox" class="form-check-input mt-0"

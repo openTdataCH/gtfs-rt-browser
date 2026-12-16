@@ -245,6 +245,7 @@ export class AppComponent {
   protected readonly showAgencyActivityPercentage = signal(false);
   protected readonly agencyActivitySearch = signal('');
   protected readonly showGoRealtimeWithoutMessages = signal(false);
+  protected readonly hideFullAgencyCoverage = signal(false);
   protected readonly snapshotNeighbors = computed(() => {
     const current = this.feedSource.snapshotId;
     let previous: string | undefined;
@@ -640,12 +641,16 @@ export class AppComponent {
     }
     const search = this.agencyActivitySearch().trim().toLowerCase();
     const onlyWithoutMessages = this.showGoRealtimeWithoutMessages();
-    if (search === '' && !onlyWithoutMessages) {
+    const hideFullCoverage = this.hideFullAgencyCoverage();
+    if (search === '' && !onlyWithoutMessages && !hideFullCoverage) {
       return activity.rows;
     }
     const organisations = this.organisationsByAgencyId();
     const goRealtimeAgencies = this.goRealtimeByAgencyId();
     const rows = activity.rows.filter(row => {
+      if (hideFullCoverage && row.coverage === 1) {
+        return false;
+      }
       const listedAgency = goRealtimeAgencies.get(row.agencyId)?.entry;
       if (onlyWithoutMessages && (listedAgency === undefined || row.realtime !== 0)) {
         return false;
@@ -1388,6 +1393,7 @@ export class AppComponent {
     if (section === undefined) {
       this.agencyActivitySearch.set('');
       this.showGoRealtimeWithoutMessages.set(false);
+      this.hideFullAgencyCoverage.set(false);
       section = findSection();
     }
     if (section !== undefined) {
