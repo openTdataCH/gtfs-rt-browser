@@ -163,7 +163,7 @@ export class AppComponent {
   private filterResetTimer?: number;
   private startedAt = 0;
 
-  protected readonly title = 'GTFS-RT Browser';
+  protected readonly title = 'GTFS-RT Monitor';
   protected readonly buildInfo = readBuildInfo();
   protected readonly buildCommitUrl = this.buildInfo
     ? `https://github.com/openTdataCH/gtfs-rt-browser/commit/${this.buildInfo.commit}`
