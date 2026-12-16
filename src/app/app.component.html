@@ -469,7 +469,7 @@
                   </div>
                   <div #agencyActivityList id="activity-agency-list" class="agency-activity-list">
                     @for (section of agencyActivitySections(); track section.id) {
-                      @let replaceZeroCounts = ['activity', 'static-without-realtime', 'without-realtime-and-static'].includes(section.id);
+                      @let replaceZeroCounts = ['activity', 'without-realtime-and-static'].includes(section.id);
                       <div [id]="'agency-activity-section-' + section.id" tabindex="-1">
                         @if (section.title) {
                           <h2 class="agency-activity-heading position-sticky top-0 z-1 border-top bg-body-tertiary px-2 py-2 small mb-0"
