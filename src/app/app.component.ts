@@ -636,15 +636,15 @@ export class AppComponent {
       goRealtimeSummary = [
         { id: 'total', label: 'GO-realtime operators', count: goRealtimeAgencies.size },
         {
-          id: 'withoutRealtime', label: 'Operators without active GTFS-RT messages',
+          id: 'withoutRealtime', label: 'without GTFS-RT',
           count: hasRealtimeCounts ? goRealtimeWithoutMessages : undefined, tone: 'warning'
         },
         {
-          id: 'withoutRealtimeAndStatic', label: WITHOUT_REALTIME_AND_STATIC_LABEL,
+          id: 'withoutRealtimeAndStatic', label: 'without GTFS-RT / GTFS-s',
           count: hasBothSources ? goRealtimeWithoutEitherFeed : undefined, tone: 'warning'
         },
         {
-          id: 'notListedInGoRealtime', label: NOT_LISTED_IN_GO_REALTIME_LABEL,
+          id: 'notListedInGoRealtime', label: 'Not listed in go-realtime',
           count: unlistedRealtimeAgencies?.size, tone: 'danger'
         }
       ];
