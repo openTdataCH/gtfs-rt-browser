@@ -1,4 +1,4 @@
-# GTFS-RT Browser
+# GTFS-RT Monitor
 
 [Open GTFS-RT Monitor](https://opentdatach.github.io/gtfs-rt-monitor/)
 
