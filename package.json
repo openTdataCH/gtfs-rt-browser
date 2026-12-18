@@ -1,5 +1,5 @@
 {
-  "name": "gtfs-rt-viz",
+  "name": "gtfs-rt-monitor",
   "version": "0.1.0",
   "private": true,
   "scripts": {
