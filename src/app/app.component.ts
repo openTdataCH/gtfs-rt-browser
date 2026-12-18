@@ -164,7 +164,7 @@ export class AppComponent {
   protected readonly title = 'GTFS-RT Monitor';
   protected readonly buildInfo = readBuildInfo();
   protected readonly buildCommitUrl = this.buildInfo
-    ? `https://github.com/openTdataCH/gtfs-rt-browser/commit/${this.buildInfo.commit}`
+    ? `https://github.com/openTdataCH/gtfs-rt-monitor/commit/${this.buildInfo.commit}`
     : undefined;
   protected readonly buildTimeLabel = this.buildInfo
     ? formatBuildTime(this.buildInfo.builtAt)
